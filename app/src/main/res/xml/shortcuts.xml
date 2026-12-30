@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_search"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="com.omnisense.action.OPEN_SEARCH"
+            android:targetClass="com.omnisense.app.MainActivity"
+            android:targetPackage="com.omnisense.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_visual"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_gallery"
+        android:shortcutShortLabel="@string/shortcut_visual">
+        <intent
+            android:action="com.omnisense.action.OPEN_VISUAL_SEARCH"
+            android:targetClass="com.omnisense.app.MainActivity"
+            android:targetPackage="com.omnisense.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_duplicates"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_manage"
+        android:shortcutShortLabel="@string/shortcut_duplicates">
+        <intent
+            android:action="com.omnisense.action.OPEN_DUPLICATES"
+            android:targetClass="com.omnisense.app.MainActivity"
+            android:targetPackage="com.omnisense.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_privacy"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_lock_lock"
+        android:shortcutShortLabel="@string/shortcut_privacy">
+        <intent
+            android:action="com.omnisense.action.OPEN_PRIVACY_AUDIT"
+            android:targetClass="com.omnisense.app.MainActivity"
+            android:targetPackage="com.omnisense.app" />
+    </shortcut>
+</shortcuts>

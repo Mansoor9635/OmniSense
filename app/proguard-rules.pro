@@ -1,0 +1,27 @@
+# Keep Room 3 entities, Kotlin serialization, Hilt, ONNX Runtime, ML Kit, Media3, and PDFBox
+-keepattributes *Annotation*,InnerClasses,Signature,EnclosingMethod
+-keepclassmembers class * {
+    @kotlinx.serialization.Serializable <fields>;
+}
+
+# ONNX Runtime JNI classes
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+
+# SQLite bundled JNI
+-keep class androidx.sqlite.driver.bundled.** { *; }
+
+# ML Kit / Play Services optional references
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**
+
+# Media3 local playback
+-keep class androidx.media3.exoplayer.** { *; }
+-dontwarn androidx.media3.**
+
+# PDFBox Android font/codec optional dependencies
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn org.apache.commons.**
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**

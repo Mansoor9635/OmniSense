@@ -1,0 +1,37 @@
+# Gradle & Android build artifacts
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing & secrets (NEVER commit)
+*.jks
+*.keystore
+signing.properties
+google-services.json
+
+# Generated APKs & outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Logs & crash dumps
+hs_err_pid*
+replay_pid*
+*.log
+*.hprof
+
+# Benchmark & scratch outputs
+benchmark-results/
+scratch/

@@ -1,0 +1,176 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
+}
+
+android {
+    namespace = "com.omnisense.app"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+
+    defaultConfig {
+        applicationId = "com.omnisense.app"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*"
+            )
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            isMinifyEnabled = false
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// Privacy invariant: fail the build if INTERNET permission or telemetry initializers ever enter offline manifests.
+fun assertOfflineManifest(target: File) {
+    val text = target.readText().replace(Regex("<!--[\\s\\S]*?-->"), "")
+    if (text.contains("android.permission.INTERNET")) {
+        error("PRIVACY VIOLATION: android.permission.INTERNET found in offline merged manifest: ${target.absolutePath}")
+    }
+    if (text.contains("TransportBackendDiscovery")) {
+        error("PRIVACY VIOLATION: DataTransport telemetry backend found in offline merged manifest: ${target.absolutePath}")
+    }
+    if (text.contains("ai.onnxruntime.TelemetryInitializer")) {
+        error("PRIVACY VIOLATION: ONNX Runtime TelemetryInitializer found in offline merged manifest: ${target.absolutePath}")
+    }
+}
+
+tasks.register("verifyOfflineManifestNoInternet") {
+    group = "verification"
+    description = "Asserts merged debug manifest has zero INTERNET permission and zero telemetry initializers"
+    dependsOn("processDebugMainManifest")
+    doLast {
+        val candidates = listOf(
+            file("build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifests/debug/processUniversalDebugManifest/AndroidManifest.xml"),
+        )
+        val target = candidates.firstOrNull { it.exists() }
+            ?: error("Merged debug manifest not found under build/intermediates")
+        assertOfflineManifest(target)
+        logger.lifecycle("Verified debug offline privacy invariant: zero INTERNET, DataTransport, TelemetryInitializer in ${target.name}")
+    }
+}
+
+tasks.register("verifyOfflineReleaseManifestNoInternet") {
+    group = "verification"
+    description = "Asserts merged release manifest has zero INTERNET permission and zero telemetry initializers"
+    dependsOn("processReleaseMainManifest")
+    doLast {
+        val candidates = listOf(
+            file("build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifests/release/processUniversalReleaseManifest/AndroidManifest.xml"),
+        )
+        val target = candidates.firstOrNull { it.exists() }
+            ?: error("Merged release manifest not found under build/intermediates")
+        assertOfflineManifest(target)
+        logger.lifecycle("Verified release offline privacy invariant: zero INTERNET, DataTransport, TelemetryInitializer in ${target.name}")
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:domain"))
+    implementation(project(":core:parser"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:ui"))
+    implementation(project(":core:permissions"))
+    implementation(project(":core:media"))
+    implementation(project(":core:ml"))
+    implementation(project(":core:index"))
+    implementation(project(":data:database"))
+    implementation(project(":data:repository"))
+    implementation(project(":data:workers"))
+    implementation(project(":feature:onboarding"))
+    implementation(project(":feature:search"))
+    implementation(project(":feature:visualsearch"))
+    implementation(project(":feature:peek"))
+    implementation(project(":feature:explore"))
+    implementation(project(":feature:collections"))
+    implementation(project(":feature:privacy"))
+    implementation(project(":feature:indexing"))
+    implementation(project(":feature:saved"))
+    implementation(project(":feature:settings"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.material3.adaptive)
+    implementation(libs.androidx.compose.material3.adaptive.layout)
+    implementation(libs.androidx.compose.material3.adaptive.navigation)
+    implementation(libs.androidx.window)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    ksp(libs.androidx.hilt.compiler)
+
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    testImplementation(libs.junit4)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+}

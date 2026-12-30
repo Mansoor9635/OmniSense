@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OmniSense</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_visual">Visual search</string>
+    <string name="shortcut_duplicates">Duplicates</string>
+    <string name="shortcut_privacy">Privacy audit</string>
+    <string name="tile_label">OmniSense</string>
+    <string name="widget_search_hint">Search this device</string>
+    <string name="widget_visual_desc">Visual search</string>
+</resources>
