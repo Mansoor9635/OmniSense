@@ -1,9 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
+}
+
+val signingPropsFile = rootProject.file("signing.properties")
+val signingProps = Properties().apply {
+    if (signingPropsFile.exists()) {
+        signingPropsFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -48,6 +57,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (signingPropsFile.exists()) {
+            create("release") {
+                val sf = signingProps.getProperty("storeFile")?.trim().orEmpty()
+                if (sf.isNotEmpty()) {
+                    storeFile = file(sf)
+                    storePassword = signingProps.getProperty("storePassword")?.trim()
+                    keyAlias = signingProps.getProperty("keyAlias")?.trim()
+                    keyPassword = signingProps.getProperty("keyPassword")?.trim()
+                }
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -56,6 +79,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
