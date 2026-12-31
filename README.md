@@ -8,16 +8,13 @@ Find photos by describing them, screenshots by OCR text, PDFs, code, archives, a
 
 ## Download (`v0.2.0`)
 
-Install directly on Android 8.0+ (`API 26+`) phones (`Create` / SD 1.5 requires `arm64-v8a`, Android 9+, ~7–8 GB RAM):
+Install directly on Android 8.0+ (`API 26+`) devices (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`). Optional **Photo Search by Description** works on 64-bit devices (`3 GB+` RAM); **Create** (SD 1.5) requires `arm64-v8a`, Android 9+, and `~7–8 GB+` RAM:
 
-| Build | Flavor | Recommended For | Size | Download |
-| --- | --- | --- | ---: | --- |
-| **`connected` `arm64-v8a` APK** | Auto HTTPS model setup | Modern 64-bit Android phones *(recommended)* | **108.55 MB** | [Download `app-connected-arm64-v8a-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-arm64-v8a-release.apk) |
-| **`connected` Universal APK** | Auto HTTPS model setup | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | **264.60 MB** | [Download `app-connected-universal-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-universal-release.apk) |
-| **`offline` `arm64-v8a` APK** | Zero `INTERNET` permission | Strict air-gapped offline phones | **108.55 MB** | [Download `app-offline-arm64-v8a-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-offline-arm64-v8a-release.apk) |
-| **Play App Bundle (`.aab`)** | `connected` release | Google Play Internal / Closed Testing | **118.98 MB** | [Download `app-connected-release.aab`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-release.aab) |
+| Build | Size | Download |
+| --- | ---: | --- |
+| **OmniSense `v0.2.0` Universal APK** *(all Android devices)* | **264.60 MB** | [Download `app-connected-universal-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-universal-release.apk) |
 
-> Browse release notes and older versions on the [v0.2.0 Releases page](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.2.0) (previous release: [v0.1.0](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.1.0)).
+> Browse release notes on the [v0.2.0 Releases page](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.2.0). SHA-256: `25a9c78d3cfd58130b0eaaf3dde903287d115f1268ecdea6cb727b7fcf967395`
 
 ### Release Signature & Alignment Verification
 - **Scheme:** Signed release builds (APK Signature Scheme v2 / signed `.aab`)
