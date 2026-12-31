@@ -6,15 +6,15 @@ Find photos by describing them, screenshots by OCR text, PDFs and notes by meani
 
 ---
 
-## Download
+## Download (`v0.3.0`)
 
-Latest published GitHub Release asset (single universal APK for Android 8.0+ / `API 26+` devices covering `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`):
+Install directly on Android 8.0+ (`API 26+`) devices (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`). All AI models (**SigLIP Base Patch16** + **BGE-small-en-v1.5** + **ML Kit**) come preloaded inside the APK with zero downloads and zero `INTERNET` permission:
 
 | Build | Size | Download |
 | --- | ---: | --- |
-| **OmniSense `v0.2.0` Universal APK** *(previous release with separate downloads)* | **264.60 MB** | [Download `app-connected-universal-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-universal-release.apk) |
+| **OmniSense `v0.3.0` Universal APK** *(all Android devices)* | **449.47 MB** | [Download `app-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.3.0/app-release.apk) |
 
-> On `main`, **`v0.3.0` (`versionCode = 3`)** removes Image Creation and bundles **SigLIP Base Patch16** + **BGE-small-en-v1.5** directly into a single offline universal APK (`449.47 MB`, SHA-256 `230dbbac6c19b4808d91c0fc0fca09675bce3a40634287c110a8c3df16d4ae27`) with zero `INTERNET` permission. See [Building from Source](#building-from-source) below or check the [Releases page](https://github.com/Mansoor9635/OmniSense/releases).
+> Browse release notes on the [v0.3.0 Releases page](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.3.0). SHA-256: `230dbbac6c19b4808d91c0fc0fca09675bce3a40634287c110a8c3df16d4ae27`
 
 ### Release Signature & Alignment Verification (`v0.3.0`)
 - **Scheme:** APK Signature Scheme v2 (RSA-4096)
