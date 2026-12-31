@@ -27,9 +27,14 @@ android {
         applicationId = "com.omnisense.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    androidResources {
+        // Store bundled ONNX models & vocabs uncompressed so ONNX Runtime mmaps cleanly from disk
+        noCompress += listOf("onnx", "tsv", "txt")
     }
 
     buildFeatures {
@@ -48,16 +53,6 @@ android {
         }
     }
 
-    val isBuildingBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
-    splits {
-        abi {
-            isEnable = !isBuildingBundle
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = !isBuildingBundle
-        }
-    }
-
     signingConfigs {
         if (signingPropsFile.exists()) {
             create("release") {
@@ -69,19 +64,6 @@ android {
                     keyPassword = signingProps.getProperty("keyPassword")?.trim()
                 }
             }
-        }
-    }
-
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("connected") {
-            dimension = "distribution"
-            isDefault = true
-            buildConfigField("boolean", "MODEL_DOWNLOADS_ENABLED", "true")
-        }
-        create("offline") {
-            dimension = "distribution"
-            buildConfigField("boolean", "MODEL_DOWNLOADS_ENABLED", "false")
         }
     }
 
@@ -125,39 +107,40 @@ fun assertOfflineManifest(target: File) {
     if (text.contains("ai.onnxruntime.TelemetryInitializer")) {
         error("PRIVACY VIOLATION: ONNX Runtime TelemetryInitializer found in offline merged manifest: ${target.absolutePath}")
     }
+    if (text.contains("libOpenCL")) {
+        error("BLOAT VIOLATION: Unused libOpenCL native library declaration found in manifest: ${target.absolutePath}")
+    }
 }
 
 tasks.register("verifyOfflineManifestNoInternet") {
     group = "verification"
-    description = "Asserts merged offlineDebug manifest has zero INTERNET permission and zero telemetry initializers"
-    dependsOn("processOfflineDebugMainManifest")
+    description = "Asserts merged debug manifest has zero INTERNET permission, telemetry initializers, or libOpenCL"
+    dependsOn("processDebugMainManifest")
     doLast {
         val candidates = listOf(
-            file("build/intermediates/merged_manifest/offlineDebug/processOfflineDebugMainManifest/AndroidManifest.xml"),
-            file("build/intermediates/merged_manifests/offlineDebug/processOfflineDebugManifest/AndroidManifest.xml"),
-            file("build/intermediates/merged_manifests/offlineDebug/processUniversalOfflineDebugManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml"),
         )
         val target = candidates.firstOrNull { it.exists() }
-            ?: error("Merged offlineDebug manifest not found under build/intermediates")
+            ?: error("Merged debug manifest not found under build/intermediates")
         assertOfflineManifest(target)
-        logger.lifecycle("Verified offlineDebug privacy invariant: zero INTERNET, DataTransport, TelemetryInitializer in ${target.name}")
+        logger.lifecycle("Verified debug privacy invariant: zero INTERNET, DataTransport, TelemetryInitializer, libOpenCL in ${target.name}")
     }
 }
 
 tasks.register("verifyOfflineReleaseManifestNoInternet") {
     group = "verification"
-    description = "Asserts merged offlineRelease manifest has zero INTERNET permission and zero telemetry initializers"
-    dependsOn("processOfflineReleaseMainManifest")
+    description = "Asserts merged release manifest has zero INTERNET permission, telemetry initializers, or libOpenCL"
+    dependsOn("processReleaseMainManifest")
     doLast {
         val candidates = listOf(
-            file("build/intermediates/merged_manifest/offlineRelease/processOfflineReleaseMainManifest/AndroidManifest.xml"),
-            file("build/intermediates/merged_manifests/offlineRelease/processOfflineReleaseManifest/AndroidManifest.xml"),
-            file("build/intermediates/merged_manifests/offlineRelease/processUniversalOfflineReleaseManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"),
+            file("build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"),
         )
         val target = candidates.firstOrNull { it.exists() }
-            ?: error("Merged offlineRelease manifest not found under build/intermediates")
+            ?: error("Merged release manifest not found under build/intermediates")
         assertOfflineManifest(target)
-        logger.lifecycle("Verified offlineRelease privacy invariant: zero INTERNET, DataTransport, TelemetryInitializer in ${target.name}")
+        logger.lifecycle("Verified release privacy invariant: zero INTERNET, DataTransport, TelemetryInitializer, libOpenCL in ${target.name}")
     }
 }
 
@@ -176,7 +159,6 @@ dependencies {
     implementation(project(":data:workers"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:search"))
-    implementation(project(":feature:create"))
     implementation(project(":feature:visualsearch"))
     implementation(project(":feature:peek"))
     implementation(project(":feature:explore"))

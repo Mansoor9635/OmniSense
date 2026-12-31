@@ -530,8 +530,8 @@ fun IndexHubScreen(
                             ) {
                                 Icon(Icons.Outlined.Memory, contentDescription = null, tint = c.accent, modifier = Modifier.size(22.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("AI models & storage", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                    Text("Set up smart search, image creation & manage disk space", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                    Text("Built-in AI engine", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                    Text("Photo description & smart document search status — ready offline", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                                 }
                                 Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = c.textTertiary)
                             }

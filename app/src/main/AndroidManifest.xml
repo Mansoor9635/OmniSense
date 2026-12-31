@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- INTERNET permission is managed per flavor: enabled HTTPS-only for model downloads in 'connected', removed in 'offline'. -->
+    <!-- 100% offline: all AI models (SigLIP Base + BGE-small + ML Kit) are built into the APK.
+         Explicitly strip INTERNET in case any transitive library declares it. -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
 
     <!-- Media access: supports full access + Android 14+ partial user-selected access -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -113,16 +117,5 @@
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
             tools:ignore="MissingClass"
             tools:node="remove" />
-
-        <!-- Required on Android 12+ for MediaPipe Image Generator GPU OpenCL backend -->
-        <uses-native-library
-            android:name="libOpenCL.so"
-            android:required="false" />
-        <uses-native-library
-            android:name="libOpenCL-pixel.so"
-            android:required="false" />
-        <uses-native-library
-            android:name="libOpenCL-car.so"
-            android:required="false" />
     </application>
 </manifest>

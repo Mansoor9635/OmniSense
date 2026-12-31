@@ -37,15 +37,8 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     // Forced to ensure 16 KB page-size compliant libimage_processing_util_jni.so
     implementation(libs.androidx.camera.core)
-    // Phase 3 offline inference runtime (MIT license)
+    // Offline inference runtime (MIT license) — bundled SigLIP Base + BGE-small
     implementation(libs.onnxruntime.android)
-    // On-device text-to-image runtime (Apache 2.0).
-    // tasks-vision-image-generator invokes Any$Builder.build()->Any, which exists in
-    // protobuf-java:4.26.1 (also includes GeneratedMessageLite) rather than protobuf-javalite.
-    implementation(libs.mediapipe.image.generator) {
-        exclude(group = "com.google.protobuf", module = "protobuf-javalite")
-    }
-    implementation(libs.protobuf.java)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

@@ -107,8 +107,7 @@ fun SearchScreen(
     val indexStatus by viewModel.indexStatus.collectAsStateWithLifecycle()
     val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
-    val isPhotoSearchReady by viewModel.isPhotoSearchReady.collectAsStateWithLifecycle()
-    val photoEmbedProgress by viewModel.photoEmbedProgress.collectAsStateWithLifecycle()
+    val smartProgress by viewModel.smartIndexProgress.collectAsStateWithLifecycle()
     val c = OmniTheme.colors
     val focusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
@@ -485,48 +484,44 @@ fun SearchScreen(
                                 }
                             }
 
-                            if (state.scope == SearchScope.PHOTOS && !isPhotoSearchReady) {
-                                item(key = "clip_setup_banner") {
-                                    OmniCard(modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Text(
-                                                "Describe any photo to find it offline (147 MB setup).",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = c.textSecondary,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            TextButton(onClick = onOpenModelsManager) {
-                                                Text("Set up", color = c.accent)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else if (photoEmbedProgress.isRunning && (state.scope == SearchScope.PHOTOS || state.scope == SearchScope.ALL)) {
-                                item(key = "clip_indexing_banner") {
-                                    OmniCard(modifier = Modifier.fillMaxWidth()) {
+                            if (smartProgress.isRunning && (state.scope == SearchScope.PHOTOS || state.scope == SearchScope.DOCUMENTS || state.scope == SearchScope.ALL)) {
+                                item(key = "smart_indexing_banner") {
+                                    OmniCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenModelsManager) {
                                         Column(
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                             verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
+                                            val label = when {
+                                                smartProgress.isPreparingEngine -> "Preparing built-in offline AI engine…"
+                                                smartProgress.isPhotoIndexing -> "Indexing photos for description search · ${smartProgress.photosIndexed} / ${smartProgress.photosTotal}"
+                                                else -> "Indexing documents & OCR by meaning · ${smartProgress.textsIndexed} / ${smartProgress.textsTotal}"
+                                            }
                                             Text(
-                                                "Analyzing photos for description search · ${photoEmbedProgress.indexedCount} / ${photoEmbedProgress.totalCount}",
+                                                label,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                 color = c.textPrimary,
                                             )
-                                            LinearProgressIndicator(
-                                                progress = {
-                                                    if (photoEmbedProgress.totalCount > 0) {
-                                                        (photoEmbedProgress.indexedCount.toFloat() / photoEmbedProgress.totalCount.toFloat()).coerceIn(0f, 1f)
-                                                    } else 0f
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                color = c.accent,
-                                                trackColor = c.divider,
-                                            )
+                                            val frac = when {
+                                                smartProgress.isPhotoIndexing && smartProgress.photosTotal > 0 ->
+                                                    (smartProgress.photosIndexed.toFloat() / smartProgress.photosTotal.toFloat()).coerceIn(0f, 1f)
+                                                smartProgress.isTextIndexing && smartProgress.textsTotal > 0 ->
+                                                    (smartProgress.textsIndexed.toFloat() / smartProgress.textsTotal.toFloat()).coerceIn(0f, 1f)
+                                                else -> null
+                                            }
+                                            if (frac != null) {
+                                                LinearProgressIndicator(
+                                                    progress = { frac },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    color = c.accent,
+                                                    trackColor = c.divider,
+                                                )
+                                            } else {
+                                                LinearProgressIndicator(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    color = c.accent,
+                                                    trackColor = c.divider,
+                                                )
+                                            }
                                         }
                                     }
                                 }

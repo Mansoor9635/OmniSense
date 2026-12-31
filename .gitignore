@@ -35,3 +35,7 @@ replay_pid*
 # Benchmark & scratch outputs
 benchmark-results/
 scratch/
+
+# Bundled ONNX models (fetched & SHA-256 verified via scripts/fetch-bundled-models.ps1;
+# siglip_b16/text_model.onnx exceeds GitHub's 100 MB single-file git limit)
+app/src/main/assets/models/

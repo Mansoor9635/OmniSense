@@ -4,8 +4,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -43,14 +41,6 @@ class DeviceCapabilityProfiler @Inject constructor(
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
 
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val activeNet = cm?.activeNetwork
-        val caps = activeNet?.let { cm.getNetworkCapabilities(it) }
-        val connected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        val onWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-        val metered = cm?.isActiveNetworkMetered == true
-
         val abis = Build.SUPPORTED_ABIS.toList()
         return DeviceCapabilitySnapshot(
             sdkInt = Build.VERSION.SDK_INT,
@@ -63,9 +53,6 @@ class DeviceCapabilityProfiler @Inject constructor(
             isThermalThrottling = thermalThrottling,
             batteryPercent = batteryPct,
             isCharging = charging,
-            isOnWifi = onWifi,
-            isMeteredNetwork = metered,
-            isNetworkConnected = connected,
         )
     }
 }

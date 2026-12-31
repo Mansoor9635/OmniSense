@@ -1,36 +1,36 @@
 # OmniSense
 
-**Universal, privacy-first, offline-first Android device search & on-device AI workspace.**
+**Universal, privacy-first, 100% offline Android device search engine with built-in AI.**
 
-Find photos by describing them, screenshots by OCR text, PDFs, code, archives, audio, apps, and Android settings locally — plus optional on-device **Stable Diffusion 1.5** image creation. Zero accounts, zero ads, zero tracking, and zero cloud uploads.
+Find photos by describing them, screenshots by OCR text, PDFs and notes by meaning, code, archives, audio, apps, and Android settings locally. All AI models come **built into the app** — zero separate downloads, zero `INTERNET` permission, zero accounts, zero ads, and zero cloud uploads.
 
 ---
 
-## Download (`v0.2.0`)
+## Download
 
-Install directly on Android 8.0+ (`API 26+`) devices (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`). Optional **Photo Search by Description** works on 64-bit devices (`3 GB+` RAM); **Create** (SD 1.5) requires `arm64-v8a`, Android 9+, and `~7–8 GB+` RAM:
+Latest published GitHub Release asset (single universal APK for Android 8.0+ / `API 26+` devices covering `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`):
 
 | Build | Size | Download |
 | --- | ---: | --- |
-| **OmniSense `v0.2.0` Universal APK** *(all Android devices)* | **264.60 MB** | [Download `app-connected-universal-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-universal-release.apk) |
+| **OmniSense `v0.2.0` Universal APK** *(previous release with separate downloads)* | **264.60 MB** | [Download `app-connected-universal-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.2.0/app-connected-universal-release.apk) |
 
-> Browse release notes on the [v0.2.0 Releases page](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.2.0). SHA-256: `25a9c78d3cfd58130b0eaaf3dde903287d115f1268ecdea6cb727b7fcf967395`
+> On `main`, **`v0.3.0` (`versionCode = 3`)** removes Image Creation and bundles **SigLIP Base Patch16** + **BGE-small-en-v1.5** directly into a single offline universal APK (`449.47 MB`, SHA-256 `230dbbac6c19b4808d91c0fc0fca09675bce3a40634287c110a8c3df16d4ae27`) with zero `INTERNET` permission. See [Building from Source](#building-from-source) below or check the [Releases page](https://github.com/Mansoor9635/OmniSense/releases).
 
-### Release Signature & Alignment Verification
-- **Scheme:** Signed release builds (APK Signature Scheme v2 / signed `.aab`)
+### Release Signature & Alignment Verification (`v0.3.0`)
+- **Scheme:** APK Signature Scheme v2 (RSA-4096)
 - **Certificate SHA-256:** `54:A7:D3:AB:2F:51:32:16:9E:69:63:7D:31:AE:23:4C:E5:41:FD:35:B4:41:2D:84:B5:E7:03:E2:A4:E5:38:CA`
-- **64-bit 16 KB page-size alignment:** **12 / 12 PASS** on `arm64-v8a` (including all 3 MediaPipe `.so` libraries)
+- **64-bit 16 KB page-size alignment:** **9 / 9 PASS** on `arm64-v8a`
 
 ---
 
 ## Screenshots
 
-### Physical Device (`vivo I2304`, Snapdragon 8 Gen 2, Android 16) — `v0.2.0`
-Captured directly from the signed `app-connected-arm64-v8a-release.apk` (zero personal photos included):
+### Physical Device (`vivo I2304`, Snapdragon 8 Gen 2, Android 16) — `v0.3.0`
+Captured directly from the signed `app-release.apk` (zero personal photos included):
 
-| Photo Search by Description (CLIP Ready) | Create Tab (SD 1.5 Ready) | Real On-Device SD 1.5 Output (`512×512`) |
-| :---: | :---: | :---: |
-| ![Photo Search Ready](docs/screenshots/v020_photo_search_ready.png) | ![Create Ready](docs/screenshots/v020_create_ready.png) | ![SD 1.5 Output](docs/screenshots/v020_sd15_generated.png) |
+| Built-in AI Engine (Ready Offline) |
+| :---: |
+| ![Built-in AI engine](docs/screenshots/v030_builtin_ai_engine.png) |
 
 ### Core Offline Search & Privacy UI (Emulator, Synthetic Data)
 
@@ -44,75 +44,65 @@ Captured directly from the signed `app-connected-arm64-v8a-release.apk` (zero pe
 
 ---
 
-## What's New in `v0.2.0`
+## What's New in `v0.3.0`
 
-- **Offline Text-to-Image Photo Retrieval (`CLIP ViT-B/32`, MIT, `147.0 MB`):** Search photos just by describing them (e.g., `"sunset mountains"`, `"dog on beach"`, `"red car"`). Pure-Kotlin Byte-Level BPE tokenizer (`ClipBpeTokenizer`), dual ONNX Runtime encoders (`vision_model_uint8.onnx` + `text_model_uint8.onnx`), automatic background photo embedding into Room (`512`-dim INT8, `~516 B/photo`), and progressive Layer 3 **`Visual match`** fusion right inside **Search** and **Visual Search → Similar**.
-- **Automatic AI Model Manager (No Manual File Picking):** One-tap setup from **Settings → Index & Privacy Hub → AI models & storage** with conservative device capability tiers (`A`–`D`), HTTP `Range` resume, streaming SHA-256 verification before install, metered-network confirmation, atomic swap/rollback, Pause/Resume/Cancel, and clean removal preserving creations.
-- **Verified Non-Gated Hugging Face Registry (all pinned SHA-256):**
-  1. **Photo Search by Description** — `Xenova/clip-vit-base-patch32` (`147.0 MB`, MIT)
-  2. **Smart Search (English)** — `Xenova/all-MiniLM-L6-v2` (`22.1 MB`, Apache-2.0, WordPiece + ONNX masked mean pooling)
-  3. **Smart Search (100+ Languages)** — `Xenova/multilingual-e5-small` (`128.9 MB`, MIT)
-  4. **Visual Similarity** — `onnx-community/siglip2-base-patch16-224-ONNX` (`90.2 MB`, Apache-2.0)
-  5. **Image Creation (SD 1.5)** — `cuesetac/sd15-mediapipe` (`1.93 GB`, CreativeML OpenRAIL-M, OpenRAIL-M license acceptance dialog)
-  *(Apple `MobileCLIP` / `MobileCLIP2` are intentionally excluded due to non-commercial licensing.)*
-- **On-Device Image Creation (`:feature:create`, MediaPipe SD 1.5):** Real `512×512` generation with step-by-step progress, `Fast` (12) / `Balanced` (20) / `High quality` (28) presets, seed reuse, style chips, local creation gallery, PNG/JPEG export to `Pictures/OmniSense`, and honest Photo Picker redaction gating (no fake AI image-to-image filters).
-- **Dual Distribution Flavors (`connected` / `offline`):** `connected` strictly allowlists HTTPS model downloads to `huggingface.co` / `hf.co` (`cleartextTrafficPermitted="false"`); `offline` strips `android.permission.INTERNET` completely.
-- **Four Real-Device Production Fixes Caught on `vivo I2304`:**
-  1. Added optional `<uses-native-library android:required="false" />` entries for `libOpenCL.so`, `libOpenCL-pixel.so`, and `libOpenCL-car.so` (Android 12–16 linker namespace access).
-  2. Kept Google Flogger (`com.google.common.flogger.**`) + `SourceFile,LineNumberTable` in R8 so MediaPipe `Graph.<clinit>` succeeds.
-  3. Excluded `protobuf-javalite:4.26.1` in favor of `protobuf-java:4.26.1` to satisfy MediaPipe `ImageGeneratorOptions.convertToAnyProto()`.
-  4. Enabled `kotlin.serialization` plugin in `:data:repository` with explicit `ListSerializer(PersistedCreation.serializer())`.
-- **CI Workflow & Store Docs:** Added `.github/workflows/android-ci.yml`, production audit & acceptance matrix, competitor research, and Play Store policy / Data Safety / privacy policy drafts.
+- **All AI Models Built Directly Into the App (Zero Downloads, Zero `INTERNET`):** Removed the separate in-app model downloader and dual `connected`/`offline` flavors. Both ONNX models ship uncompressed (`noCompress`) inside the APK (`228.9 MB`) and unpack once on first launch into app-private storage (`filesDir/models/bundled_v1/`).
+- **Removed Image Creation (SD 1.5 / MediaPipe):** Deleted `:feature:create`, `MediaPipeImageGenEngine`, `protobuf-java`, Flogger ProGuard rules, and `libOpenCL*.so` declarations. Navigation is back to **4 clean tabs**: `Search`, `Explore`, `Saved`, `Settings`.
+- **Upgraded Photo Search by Description — `google/siglip-base-patch16-224` (`Apache-2.0`, `196.5 MB`):**
+  - Replaces `clip-vit-base-patch32` with **Patch16** (4× finer visual patch grid, `768`-dim `pooler_output`).
+  - Pure-Kotlin SentencePiece Unigram Viterbi tokenizer (`SiglipUnigramTokenizer` + compact `siglip_vocab.tsv`, verified against Python calibration token IDs).
+  - Powers both **Search** (`Visual match`, calibrated `minSimilarity = 0.045f`, relative margin `0.055f`) and **Visual Search → Similar** (`minSimilarity = 0.80f`).
+- **Upgraded Smart Document, PDF, Note & OCR Search — `BAAI/bge-small-en-v1.5` (`MIT`, `32.4 MB`):**
+  - Replaces `all-MiniLM-L6-v2` and wires **Layer 3 semantic text indexing & retrieval** directly into progressive hybrid search (`Meaning match`).
+  - Uses official **CLS pooling** (`last_hidden_state[0][0]`, `384`-dim) and query prefix `"Represent this sentence for searching relevant passages: "` (calibrated `minSimilarity = 0.56f`, relative margin `0.09f`).
+- **Built-in AI Engine Status Screen:** Displays real offline readiness, live indexed counts for photos and documents/notes, `Index new items` / `Rebuild index`, and collapsed diagnostics & license info.
 
 ---
 
 ## Core Search & Privacy Features
 
-- **Hybrid Local Search Engine:** Instant metadata/filename matching + SQLite FTS5 (`@Fts5` + BM25 via Room 3 + `sqlite-bundled`) + Layer 3 CLIP visual retrieval fused via Reciprocal Rank Fusion (RRF).
+- **Hybrid 3-Layer Local Search Engine:** Instant metadata/filename matching + SQLite FTS5 (`@Fts5` + BM25 via Room 3 + `sqlite-bundled`) + Layer 3 **SigLIP Base Patch16** & **BGE-small-en-v1.5** semantic retrieval fused via Reciprocal Rank Fusion (RRF).
 - **Natural-Language Query Parser:** Offline extraction of scopes, dates, sizes, and quoted phrases (e.g., `tax pdf last month over 1 mb`) with editable filter chips.
 - **On-Device OCR & QR/Barcodes:** Bundled ML Kit Text Recognition & Barcode Scanning extract text, word boxes, and QR payloads offline.
 - **Universal Peek Viewer:** Zoomable images with orientation-safe OCR boxes, PDFs with page navigation (PDFBox-Android), monospace code/text preview, bounded ZIP tree browser, and local audio/video playback (Media3 `ExoPlayer`).
 - **Duplicates & Cleanup:** Separated **Exact** (SHA-256), **Resized** (`dHash64` + aspect ratio), and **Similar** groups with `MediaStore.createTrashRequest`.
 - **Sensitive-Data Audit & Pixel-Baked Redaction:** Masks API keys, JWTs, passwords, emails, and Luhn-validated cards locally; optional **BiometricPrompt** lock; saves flattened copies to `Pictures/OmniSense Redacted`.
-- **Optical Depth Design System:** Dark (`#0C0F14`) & Light (`#F6F7FA`) themes, Inter variable font (`SIL OFL 1.1`), 6 WCAG-clamped accents + dynamic color, adaptive two-pane tablet layout, keyboard shortcuts (`Ctrl+K`, `Ctrl+F`, `Ctrl+/`), `Palette` nav icon, widget, QS tile, and `ACTION_SEND` share targets.
+- **Optical Depth Design System:** Dark (`#0C0F14`) & Light (`#F6F7FA`) themes, Inter variable font (`SIL OFL 1.1`), 6 WCAG-clamped accents + dynamic color, adaptive two-pane tablet layout, keyboard shortcuts (`Ctrl+K`, `Ctrl+F`, `Ctrl+/`), widget, QS tile, and `ACTION_SEND` share targets.
 
 ---
 
 ## Privacy Guarantee
 
-- **Zero accounts, zero ads, zero tracking SDKs, zero analytics, zero cloud backups** (`allowBackup="false"`, `fullBackupContent="false"`).
-- **Telemetry stripped in both flavors:** `TransportBackendDiscovery`, `JobInfoSchedulerService`, `AlarmManagerSchedulerBroadcastReceiver`, and `ai.onnxruntime.TelemetryInitializer` are removed via `tools:node="remove"` and enforced automatically by `:app:verifyOfflineManifestNoInternet` and `:app:verifyOfflineReleaseManifestNoInternet`.
-- **`connected` flavor:** `INTERNET` is restricted via `network_security_config.xml` (`cleartextTrafficPermitted="false"`) exclusively to user-initiated HTTPS downloads from Hugging Face (`huggingface.co` / `hf.co`). Prompts, photos, filenames, and search queries **never** leave the device.
-- **`offline` flavor:** Zero `android.permission.INTERNET` permission.
+- **Zero `android.permission.INTERNET`:** Explicitly removed with `tools:node="remove"` and enforced automatically on both debug and release merged manifests by `:app:verifyOfflineManifestNoInternet` and `:app:verifyOfflineReleaseManifestNoInternet`.
+- **Zero telemetry, ads, accounts, or cloud backups:** `TransportBackendDiscovery`, `JobInfoSchedulerService`, `AlarmManagerSchedulerBroadcastReceiver`, and `ai.onnxruntime.TelemetryInitializer` are stripped; `allowBackup="false"`, `fullBackupContent="false"`.
+- **Zero unused `libOpenCL` declarations.**
 
 ---
 
 ## Hardware & Software Requirements
 
-| Requirement | Core Search & OCR | Photo Search (`CLIP ViT-B/32`) | Image Creation (`SD 1.5`) |
-| --- | --- | --- | --- |
-| **Android OS** | Android 8.0+ (`API 26+`) | Android 8.0+ (`API 26+`) | Android 9.0+ (`API 28+`) |
-| **CPU Architecture** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `arm64-v8a` or `x86_64` | **`arm64-v8a` only** (OpenCL GPU recommended) |
-| **RAM** | **3 GB+** | **3 GB+** (4 GB recommended) | **7–8 GB+ recommended** (~3.04 GB peak PSS) |
-| **Free Storage** | ~200 MB | **+210 MB** (`147.0 MB` download) | **+4.8 GB** (`1.93 GB` zip + unpacked) |
+| Requirement | OmniSense `v0.3.0` (Full Built-In AI) |
+| --- | --- |
+| **Android OS** | Android 8.0+ (`API 26+`) |
+| **CPU Architecture** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` |
+| **RAM** | **3 GB+** (`4 GB+` recommended for smooth background indexing) |
+| **Storage** | **~1 GB** total (APK + first-run unpacked `228.9 MB` models + local index) |
 
 ---
 
 ## Measured Benchmarks
 
 ### Physical Device — `vivo I2304` (Snapdragon 8 Gen 2 / Adreno 740, Android 16 / API 36, `7.10 GB` RAM)
-Signed `app-connected-arm64-v8a-release.apk`:
+Signed `app-release.apk` (`v0.3.0`, `versionCode = 3`):
 
 | Metric | Measured Value | Notes |
 | --- | --- | --- |
-| Cold Start TTID (`am start -W`) | **`226 ms`** (`WaitTime: 230 ms`) | Beats `< 600 ms` flagship target |
-| Idle / Active RAM (`dumpsys meminfo`) | **`168.3 MB` PSS** (`285.8 MB` RSS) | Dalvik `6.3 MB`, Native `72.2 MB`, Graphics `43.0 MB` |
-| Frame Timing (`dumpsys gfxinfo`, 301 frames) | **`p50=5 ms`, `p90=10 ms`, `p95=11 ms`, `p99=18 ms`** | `8` janky frames (`2.66%`) |
-| CLIP ViT-B/32 Download (`147.0 MB`) | **`13.6 MB/s`** (~`15 s` incl. SHA-256) | Over Jio 5G |
-| CLIP Photo Indexing (`78` real photos) | **`8,135 ms`** (**`104 ms / photo`**), **`228.7 MB` PSS** | `512`-dim INT8 (~`516 B/photo`), `0` errors |
-| SD 1.5 Download (`1.93 GB`, `1,041` entries) | **`14.0–18.6 MB/s`** (~`2m 40s` incl. SHA-256 + unzip) | Over Jio 5G |
-| SD 1.5 Cold OpenCL Init + Weight Load | **`32.2 s`** (`35.9 s` first run) | MediaPipe `diffuser.cc` |
-| SD 1.5 Denoising (`512×512`, `12` steps) | **`808–851 ms / step`** (**`10.95 s`** total w/ VAE) | Peak **`3,110.7 MB` PSS** (`3.04 GB`); `Thermal Status: 3` on repeat runs |
+| Cold Start TTID (`am start -W`) | **`224 ms`** (`WaitTime: 234 ms`) | Beats `< 600 ms` flagship target |
+| Install Time (`adb install -r`) | **`21.7 s`** | `449.47 MB` universal APK |
+| Active RAM (`dumpsys meminfo`) | **`302.5–309.4 MB` PSS** (`408.2–415.5 MB` RSS) | Both SigLIP Base Patch16 & BGE-small loaded |
+| Thermal Status (`thermalservice`) | **`0`** | Zero heating during indexing |
+| Built-in Indexing | **`78 / 78` photos + `31 / 31` docs/notes** | Both ready offline, `ZERO_CRASHES` |
+| Frame Timing (`dumpsys gfxinfo`, 196 frames) | **`p50=5 ms`, `p90=11 ms`, `p95=14 ms`, `p99=46 ms`** | `25` janky (`12.76%`) during background indexing |
 
 ### Pure-JVM Microbenchmarks (JDK `25.0.4.1`, Windows 11 `amd64`)
 
@@ -128,34 +118,39 @@ Full details: [08-benchmark-and-known-limitations.md](docs/08-benchmark-and-know
 
 ---
 
-## Architecture (23 Gradle Modules)
+## Architecture (22 Gradle Modules)
 
 ```text
 OmniSense/
-├── app/                     # Entry point, dual flavors (connected/offline), widget, QS tile, share targets, manifest gates
+├── app/                     # Single offline-only APK, bundled assets/models/, widget, QS tile, share targets, manifest gates
 ├── core/
 │   ├── common/              # Dispatchers, formatters, debug-gated SafeLogger
-│   ├── domain/              # Pure JVM models, ModelRegistry, RRF ranker, DuplicateClassifier, QuantizedVectorMath
+│   ├── domain/              # Pure JVM models, built-in CentralModelRegistry, RRF ranker, DuplicateClassifier, QuantizedVectorMath
 │   ├── parser/              # Pure JVM NL query parser & EntityDetector
 │   ├── designsystem/        # Optical Depth dark/light themes, contrast clamping, Inter variable font
 │   ├── ui/                  # Reusable Compose components
 │   ├── permissions/         # Full + Android 14+ partial media permissions & SAF checks
 │   ├── media/               # PDFBox, EXIF, dHash64, blur heuristic, ZIP tree, pixel-baked redactor
-│   ├── ml/                  # ML Kit OCR/Barcode, ONNX Runtime (CLIP/MiniLM/SigLIP2), ClipBpeTokenizer, WordPiece, ModelDownloadManager, MediaPipeImageGenEngine
+│   ├── ml/                  # ML Kit OCR/Barcode, ONNX Runtime (SigLIP Base Patch16 + BGE-small), SiglipUnigramTokenizer, WordPiece
 │   └── index/               # Tier 0–2 indexing orchestrator
 ├── data/
 │   ├── database/            # Room 3 + sqlite-bundled FTS5, schema v3
-│   ├── repository/          # Search, CLIP embedding, model manager, SD 1.5, privacy, duplicates, settings
+│   ├── repository/          # Search (L1+L2+L3 SigLIP+BGE), visual search, privacy, duplicates, settings
 │   └── workers/             # WorkManager background indexing
-└── feature/                 # onboarding, search, create, visualsearch, peek, explore, collections, privacy, indexing, saved, settings
+├── feature/                 # onboarding, search, visualsearch, peek, explore, collections, privacy, indexing, saved, settings
+└── scripts/                 # fetch-bundled-models.ps1 (SHA-256 pinned fetcher for built-in ONNX models)
 ```
 
 ---
 
 ## Building from Source
 
+Because `siglip_b16/text_model.onnx` (`110,982,791 B`) exceeds GitHub's `100 MB` single-file Git limit, `app/src/main/assets/models/` is gitignored. Fetch and SHA-256 verify the built-in models once before building:
+
 ```powershell
 # PowerShell 5.1 (Windows)
+.\scripts\fetch-bundled-models.ps1
+
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 $env:ANDROID_HOME = "C:\Users\akhte\AppData\Local\Android\Sdk"
 
@@ -166,23 +161,20 @@ $env:ANDROID_HOME = "C:\Users\akhte\AppData\Local\Android\Sdk"
   :data:database:testDebugUnitTest `
   :app:verifyOfflineManifestNoInternet `
   :app:verifyOfflineReleaseManifestNoInternet `
-  :app:lintConnectedDebug `
-  :app:assembleConnectedRelease `
-  :app:assembleOfflineRelease `
+  :app:lintDebug `
+  :app:assembleRelease `
   --console=plain
 ```
 
-Run `:app:bundleConnectedRelease` as a **separate** Gradle command (ABI splits are automatically disabled when `"bundle"` is in the task list). Release signing uses an optional gitignored `signing.properties` at repo root.
+Release signing uses an optional gitignored `signing.properties` at repo root.
 
 ---
 
 ## Known Limitations
 
-- **MediaPipe Image Generator deprecation:** Google stated in `google-ai-edge/mediapipe#6212` that `tasks-vision-image-generator` is deprecated upstream and no longer receives GPU fixes; future releases should migrate to LiteRT/ExecuTorch or `stable-diffusion.cpp`.
-- **Image-to-image restyling unavailable:** `cuesetac/sd15-mediapipe.zip` omits the VAE encoder; **Create** honestly offers zero-permission local Photo Picker redaction instead of fake filters.
 - **No `whisper.cpp` / speech-to-text yet:** Requires NDK/CMake (local audio/video playback & seeking work via Media3).
-- **Thermal load on repeated SD 1.5 runs:** Back-to-back OpenCL generations reached Android `Thermal Status: 3` on `vivo I2304`.
-- **Remaining physical-device checks before public Play launch:** `Save PNG` MediaStore verification, `BiometricPrompt`, widget pinning, Quick Settings tile, seeded QR scanning, multi-page PDF highlights, video Peek, and Google Play `READ_MEDIA_*` declaration.
+- **Large universal APK (`449.47 MB`):** Includes uncompressed built-in models (`228.9 MB`) plus all 4 native ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
+- **Remaining physical-device checks before public Play launch:** `BiometricPrompt`, widget pinning, Quick Settings tile, seeded QR scanning, multi-page PDF highlights, video Peek, and Google Play `READ_MEDIA_*` declaration.
 
 ---
 

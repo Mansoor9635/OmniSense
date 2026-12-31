@@ -1,7 +1,6 @@
 package com.omnisense.data.repository
 
 import com.omnisense.core.domain.DuplicatesRepository
-import com.omnisense.core.domain.ImageGenerationRepository
 import com.omnisense.core.domain.IndexRepository
 import com.omnisense.core.domain.ModelManagerRepository
 import com.omnisense.core.domain.ModelPackRepository
@@ -33,5 +32,4 @@ abstract class RepositoryModule {
     @Binds @Singleton abstract fun bindModelPackRepo(impl: ModelPackRepositoryImpl): ModelPackRepository
     @Binds @Singleton abstract fun bindVisualSearchRepo(impl: VisualSearchRepositoryImpl): VisualSearchRepository
     @Binds @Singleton abstract fun bindModelManagerRepo(impl: ModelManagerRepositoryImpl): ModelManagerRepository
-    @Binds @Singleton abstract fun bindImageGenRepo(impl: ImageGenerationRepositoryImpl): ImageGenerationRepository
 }

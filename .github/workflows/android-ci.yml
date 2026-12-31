@@ -36,12 +36,11 @@ jobs:
             :app:verifyOfflineManifestNoInternet \
             --console=plain
 
-      - name: Build connected & offline debug APKs + lint
+      - name: Build offline debug APK + lint
         run: |
           ./gradlew \
-            :app:assembleConnectedDebug \
-            :app:assembleOfflineDebug \
-            :app:lintConnectedDebug \
+            :app:assembleDebug \
+            :app:lintDebug \
             --console=plain
 
       - name: Upload test & lint reports

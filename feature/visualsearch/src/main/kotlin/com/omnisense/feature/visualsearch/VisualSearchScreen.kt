@@ -279,7 +279,7 @@ fun VisualSearchScreen(
                                 ) {
                                     Text(state.modelNotice!!, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.weight(1f))
                                     if (state.mode == VisualSearchMode.SIMILAR) {
-                                        TextButton(onClick = onManageModels) { Text("Models", color = c.accent) }
+                                        TextButton(onClick = onManageModels) { Text("Status", color = c.accent) }
                                     }
                                 }
                             }

@@ -24,22 +24,26 @@ data class BarcodeExtractionResult(
 )
 
 /**
- * Interface reserved for Phase 3 downloadable embedding models (SigLIP 2 / multilingual-e5-small).
- * Phase 1 never simulates embeddings — always reports unavailable honestly.
+ * Offline semantic embedding engine backed by built-in SigLIP Base Patch16 (768-dim)
+ * for text-to-image / image-to-image retrieval and BGE-small-en-v1.5 (384-dim) for
+ * natural-language document/PDF/note/OCR search.
  */
 interface SemanticEmbeddingEngine {
     val isAvailable: Boolean
-    val isClipReady: Boolean get() = false
-    val activeClipPackId: String? get() = null
+    val isPhotoSearchReady: Boolean get() = false
+    val isTextSearchReady: Boolean get() = false
+    val photoPackId: String? get() = null
+    val textPackId: String? get() = null
     val unavailableReason: String?
-    suspend fun embedClipText(query: String): FloatArray? = null
+    suspend fun embedPhotoQuery(query: String): FloatArray? = null
+    suspend fun embedDocumentQuery(query: String): FloatArray? = null
 }
 
 @Singleton
 class UnavailableSemanticEngine @Inject constructor() : SemanticEmbeddingEngine {
     override val isAvailable: Boolean = false
     override val unavailableReason: String =
-        "Visual meaning search model isn’t installed yet. Filename, OCR text, and PDF search work offline."
+        "Built-in semantic engine is still preparing. Filename, OCR text, and PDF search work immediately."
 }
 
 @Singleton

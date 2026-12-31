@@ -409,38 +409,48 @@ class SearchRepositoryImpl @Inject constructor(
         } else emptyList()
 
         val fused = RrfRanker.fuse(l1Hits, l2Hits, emptyList(), query.rankingProfile).take(query.limit)
-        val canRunClip = query.includeSemantic &&
-            semanticEngine.isClipReady &&
+        val canRunPhotoSemantic = query.includeSemantic &&
+            semanticEngine.isPhotoSearchReady &&
             (query.scope == SearchScope.ALL || query.scope == SearchScope.PHOTOS)
+        val canRunTextSemantic = query.includeSemantic &&
+            semanticEngine.isTextSearchReady &&
+            (query.scope == SearchScope.ALL || query.scope == SearchScope.DOCUMENTS || query.scope == SearchScope.PHOTOS)
+        val canRunAnySemantic = canRunPhotoSemantic || canRunTextSemantic
         emit(
             SearchEmission(
                 queryId = query.queryId,
                 results = fused,
-                isSemanticComplete = !canRunClip,
-                semanticUnavailableReason = if (query.includeSemantic && !semanticEngine.isClipReady) semanticEngine.unavailableReason else null,
+                isSemanticComplete = !canRunAnySemantic,
+                semanticUnavailableReason = if (query.includeSemantic && !canRunAnySemantic) semanticEngine.unavailableReason else null,
                 elapsedMs = System.currentTimeMillis() - startMs,
             )
         )
 
-        // Layer 3 — Progressive on-device CLIP ViT-B/32 Text-to-Image Photo Retrieval
-        if (canRunClip) {
-            val packId = semanticEngine.activeClipPackId
-            val queryVec = if (packId != null) semanticEngine.embedClipText(combinedText) else null
-            val stored = if (packId != null && queryVec != null) {
-                dao.getEmbeddingsForPack(packId)
-                    .filter { it.itemId in eligibleMap }
-                    .map { Triple(it.itemId, it.vectorInt8, it.scale) }
-            } else emptyList()
-            val fusedWithVisual = if (queryVec != null && stored.isNotEmpty()) {
-                val scored = QuantizedVectorMath.topK(queryVec, stored, limit = 30, minSimilarity = 0.22f)
-                val topScore = scored.firstOrNull()?.second ?: 0f
-                val cutoff = maxOf(0.22f, topScore - 0.055f)
-                val l3Hits = scored
-                    .filter { it.second >= cutoff }
-                    .take(24)
-                    .mapIndexed { idx, (id, _) ->
+        // Layer 3 — Progressive built-in semantic retrieval:
+        //   3a) SigLIP Base Patch16 (768-dim) for natural-language photo/screenshot retrieval
+        //   3b) BGE-small-en-v1.5 (384-dim) for meaning-based PDF/doc/note/code/OCR retrieval
+        if (canRunAnySemantic) {
+            val l3Hits = mutableListOf<RrfRanker.LayerHit>()
+            val seenL3 = HashSet<String>()
+
+            if (canRunPhotoSemantic) {
+                val photoPackId = semanticEngine.photoPackId
+                val queryVec = if (photoPackId != null) semanticEngine.embedPhotoQuery(combinedText) else null
+                val stored = if (photoPackId != null && queryVec != null) {
+                    dao.getEmbeddingsForPack(photoPackId)
+                        .filter { it.itemId in eligibleMap }
+                        .map { Triple(it.itemId, it.vectorInt8, it.scale) }
+                } else emptyList()
+                if (queryVec != null && stored.isNotEmpty()) {
+                    // Calibrated via Python onnxruntime on Xenova/siglip-base-patch16-224 (pad=1, len=64):
+                    // unrelated ~ -0.05..+0.02, genuine matches ~ +0.05..+0.18
+                    val scored = QuantizedVectorMath.topK(queryVec, stored, limit = 30, minSimilarity = 0.045f)
+                    val topScore = scored.firstOrNull()?.second ?: 0f
+                    val cutoff = maxOf(0.045f, topScore - 0.055f)
+                    scored.filter { it.second >= cutoff }.take(24).forEachIndexed { idx, (id, _) ->
                         val ent = eligibleMap.getValue(id)
-                        RrfRanker.LayerHit(
+                        seenL3 += id
+                        l3Hits += RrfRanker.LayerHit(
                             item = ent.toDomain(),
                             rank = idx + 1,
                             evidences = listOf(
@@ -451,12 +461,48 @@ class SearchRepositoryImpl @Inject constructor(
                             ),
                         )
                     }
+                }
+            }
+
+            if (canRunTextSemantic) {
+                val textPackId = semanticEngine.textPackId
+                val queryVec = if (textPackId != null) semanticEngine.embedDocumentQuery(combinedText) else null
+                val stored = if (textPackId != null && queryVec != null) {
+                    dao.getEmbeddingsForPack(textPackId)
+                        .filter { it.itemId in eligibleMap }
+                        .map { Triple(it.itemId, it.vectorInt8, it.scale) }
+                } else emptyList()
+                if (queryVec != null && stored.isNotEmpty()) {
+                    // Calibrated via Python onnxruntime on Xenova/bge-small-en-v1.5 (CLS + query prefix):
+                    // unrelated ~ 0.39..0.54, genuine matches ~ 0.60..0.75
+                    val scored = QuantizedVectorMath.topK(queryVec, stored, limit = 24, minSimilarity = 0.56f)
+                    val topScore = scored.firstOrNull()?.second ?: 0f
+                    val cutoff = maxOf(0.56f, topScore - 0.09f)
+                    scored.filter { it.second >= cutoff }.take(18).forEachIndexed { idx, (id, _) ->
+                        val ent = eligibleMap.getValue(id)
+                        if (id !in seenL3) {
+                            l3Hits += RrfRanker.LayerHit(
+                                item = ent.toDomain(),
+                                rank = idx + 1,
+                                evidences = listOf(
+                                    MatchEvidence(
+                                        type = EvidenceType.SEMANTIC_TEXT,
+                                        label = "Meaning match",
+                                    )
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            val fusedSemantic = if (l3Hits.isNotEmpty()) {
                 RrfRanker.fuse(l1Hits, l2Hits, l3Hits, query.rankingProfile).take(query.limit)
             } else fused
             emit(
                 SearchEmission(
                     queryId = query.queryId,
-                    results = fusedWithVisual,
+                    results = fusedSemantic,
                     isSemanticComplete = true,
                     semanticUnavailableReason = null,
                     elapsedMs = System.currentTimeMillis() - startMs,

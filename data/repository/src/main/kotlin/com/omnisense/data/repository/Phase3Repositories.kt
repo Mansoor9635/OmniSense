@@ -2,12 +2,13 @@ package com.omnisense.data.repository
 
 import android.content.Context
 import android.net.Uri
-import com.omnisense.core.domain.ApprovedModelCatalog
+import com.omnisense.core.domain.CentralModelRegistry
 import com.omnisense.core.domain.DuplicateClassifier
 import com.omnisense.core.domain.ItemKind
 import com.omnisense.core.domain.ModelPackInfo
 import com.omnisense.core.domain.ModelPackModality
 import com.omnisense.core.domain.ModelPackRepository
+import com.omnisense.core.domain.ModelPackSpec
 import com.omnisense.core.domain.ModelPackState
 import com.omnisense.core.domain.QuantizedVectorMath
 import com.omnisense.core.domain.SearchQuery
@@ -21,139 +22,53 @@ import com.omnisense.core.media.Phase2MediaTools
 import com.omnisense.core.ml.MlKitOcrAndBarcodeEngine
 import com.omnisense.core.ml.OnnxEmbeddingEngine
 import com.omnisense.core.parser.NaturalLanguageQueryParser
-import com.omnisense.data.database.InstalledModelEntity
 import com.omnisense.data.database.OmniSenseDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ModelPackRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val dao: OmniSenseDao,
     private val onnxEngine: OnnxEmbeddingEngine,
 ) : ModelPackRepository {
 
-    private val modelsRoot: File
-        get() = File(context.filesDir, "models").apply { mkdirs() }
-
-    override fun observePacks(): Flow<List<ModelPackInfo>> =
-        dao.observeInstalledModels().map { installed ->
-            val byId = installed.associateBy { it.packId }
-            ApprovedModelCatalog.ALL.map { spec ->
-                val row = byId[spec.packId]
-                if (row == null) {
-                    ModelPackInfo(spec = spec, state = ModelPackState.NOT_INSTALLED)
-                } else {
-                    val fileExists = File(row.localPath).exists()
-                    val st = if (!fileExists) {
-                        ModelPackState.NOT_INSTALLED
+    override fun observePacks(): Flow<List<ModelPackInfo>> {
+        val builtIn = CentralModelRegistry.ALL.map { spec ->
+            ModelPackInfo(
+                spec = ModelPackSpec(
+                    packId = spec.id,
+                    displayName = spec.displayName,
+                    purpose = spec.shortDescription,
+                    modality = if (spec.id == CentralModelRegistry.SIGLIP_BASE_P16_224.id) {
+                        ModelPackModality.VISION_LANGUAGE
                     } else {
-                        runCatching { ModelPackState.valueOf(row.state) }.getOrDefault(ModelPackState.UNVERIFIED_LOCAL)
-                    }
-                    if (fileExists && (st == ModelPackState.VERIFIED || st == ModelPackState.UNVERIFIED_LOCAL)) {
-                        onnxEngine.registerInstalledPack(
-                            spec.packId,
-                            row.localPath,
-                            isVision = spec.modality == ModelPackModality.VISION_LANGUAGE,
-                        )
-                    }
-                    ModelPackInfo(
-                        spec = spec,
-                        state = st,
-                        installedSizeBytes = if (fileExists) row.sizeBytes else 0L,
-                        computedSha256Hex = if (fileExists) row.sha256Hex else null,
-                        installedEpochMs = row.installedEpochMs,
-                        statusNote = when (st) {
-                            ModelPackState.VERIFIED -> "SHA-256 verified offline"
-                            ModelPackState.UNVERIFIED_LOCAL -> "Loaded locally (compare SHA-256 with publisher)"
-                            ModelPackState.INCOMPATIBLE -> "ONNX graph could not be loaded"
-                            else -> null
-                        },
-                    )
-                }
-            }
+                        ModelPackModality.TEXT_EMBEDDING
+                    },
+                    license = spec.licenseIdentifier,
+                    version = spec.version,
+                    approxSizeMb = (spec.bundledSizeBytes / (1024L * 1024L)).toInt(),
+                    embeddingDim = spec.embeddingDim,
+                    sourceHint = spec.sourceModelName,
+                    expectedSha256Hex = spec.artifacts.firstOrNull()?.sha256Hex,
+                ),
+                state = if (onnxEngine.isAvailable) ModelPackState.VERIFIED else ModelPackState.IMPORTING,
+                installedSizeBytes = spec.bundledSizeBytes,
+                computedSha256Hex = spec.artifacts.firstOrNull()?.sha256Hex,
+                statusNote = "Built into app · offline ready",
+            )
         }
+        return flowOf(builtIn)
+    }
 
     override suspend fun importLocalOnnxPack(packId: String, uriString: String): Result<ModelPackInfo> =
-        withContext(Dispatchers.IO) {
-            val spec = ApprovedModelCatalog.ALL.firstOrNull { it.packId == packId }
-                ?: return@withContext Result.failure(IllegalArgumentException("Unknown model pack"))
-            val packDir = File(modelsRoot, packId).apply { mkdirs() }
-            val tempFile = File(packDir, "model.tmp")
-            val destFile = File(packDir, "model.onnx")
+        Result.failure(UnsupportedOperationException("All AI models are built directly into OmniSense."))
 
-            runCatching {
-                val uri = Uri.parse(uriString)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    tempFile.outputStream().buffered().use { out -> input.copyTo(out) }
-                } ?: error("Couldn’t read selected file")
-
-                if (tempFile.length() < 1_024L) {
-                    tempFile.delete()
-                    error("File is too small to be a valid ONNX model")
-                }
-
-                // Real streaming SHA-256 computation
-                val sha = OnnxEmbeddingEngine.computeFileSha256Hex(tempFile)
-                val expected = spec.expectedSha256Hex
-                if (expected != null && !sha.equals(expected, ignoreCase = true)) {
-                    tempFile.delete()
-                    error("SHA-256 verification failed. Expected ${expected.take(12)}…, got ${sha.take(12)}…")
-                }
-
-                // Verify ONNX Runtime can parse the graph safely before committing
-                val validation = onnxEngine.validateOnnxFile(tempFile)
-                if (validation.isFailure) {
-                    tempFile.delete()
-                    error("Not a compatible ONNX model: ${validation.exceptionOrNull()?.message ?: "invalid format"}")
-                }
-
-                if (destFile.exists()) destFile.delete()
-                tempFile.renameTo(destFile)
-
-                val state = if (expected != null) ModelPackState.VERIFIED else ModelPackState.UNVERIFIED_LOCAL
-                val now = System.currentTimeMillis()
-                dao.upsertInstalledModel(
-                    InstalledModelEntity(
-                        packId = packId,
-                        state = state.name,
-                        localPath = destFile.absolutePath,
-                        sizeBytes = destFile.length(),
-                        sha256Hex = sha,
-                        installedEpochMs = now,
-                    )
-                )
-                onnxEngine.registerInstalledPack(
-                    packId,
-                    destFile.absolutePath,
-                    isVision = spec.modality == ModelPackModality.VISION_LANGUAGE,
-                )
-                ModelPackInfo(
-                    spec = spec,
-                    state = state,
-                    installedSizeBytes = destFile.length(),
-                    computedSha256Hex = sha,
-                    installedEpochMs = now,
-                    statusNote = validation.getOrNull(),
-                )
-            }.onFailure {
-                if (tempFile.exists()) tempFile.delete()
-            }
-        }
-
-    override suspend fun removePack(packId: String): Unit = withContext(Dispatchers.IO) {
-        onnxEngine.unregisterPack(packId)
-        dao.deleteInstalledModel(packId)
-        dao.clearEmbeddingsForPack(packId)
-        File(modelsRoot, packId).deleteRecursively()
-    }
+    override suspend fun removePack(packId: String): Unit = Unit
 }
 
 @Singleton
@@ -269,19 +184,20 @@ class VisualSearchRepositoryImpl @Inject constructor(
                 val bmp = extractor.decodeUprightBitmap(uri, maxDimPx = 512)
                     ?: return@withContext VisualSearchResponse(emptyList(), modelNotice = "Couldn’t decode reference image.", elapsedMs = elapsed(startMs))
                 try {
-                    val clipVec = if (onnxEngine.isClipReady) onnxEngine.embedClipImage(bmp) else null
-                    if (clipVec != null) {
-                        val stored = dao.getEmbeddingsForPack(OnnxEmbeddingEngine.CLIP_PACK_ID)
+                    val siglipVec = onnxEngine.embedPhotoImage(bmp)
+                    if (siglipVec != null) {
+                        val stored = dao.getEmbeddingsForPack(OnnxEmbeddingEngine.SIGLIP_PACK_ID)
                             .map { Triple(it.itemId, it.vectorInt8, it.scale) }
                         if (stored.isNotEmpty()) {
                             val byId = allItems.associateBy { it.itemId }
-                            val hits = QuantizedVectorMath.topK(clipVec, stored, limit = 40, minSimilarity = 0.55f)
+                            // Calibrated in Python onnxruntime: SigLIP i2i similar ~0.95 vs unrelated ~0.79
+                            val hits = QuantizedVectorMath.topK(siglipVec, stored, limit = 40, minSimilarity = 0.80f)
                                 .mapNotNull { (id, sim) ->
                                     val item = byId[id] ?: return@mapNotNull null
                                     VisualSearchResult(
                                         item = item,
                                         evidenceLabel = "Visual match",
-                                        detailText = "On-device photo meaning match",
+                                        detailText = "On-device SigLIP similarity",
                                         sortScore = sim.toDouble(),
                                         isSemanticMatch = true,
                                     )
@@ -290,28 +206,7 @@ class VisualSearchRepositoryImpl @Inject constructor(
                         }
                     }
 
-                    val semanticVec = onnxEngine.embedImage(bmp)
-                    if (semanticVec != null) {
-                        val stored = dao.getEmbeddingsForPack("siglip2_base_int8")
-                            .map { Triple(it.itemId, it.vectorInt8, it.scale) }
-                        if (stored.isNotEmpty()) {
-                            val byId = allItems.associateBy { it.itemId }
-                            val hits = QuantizedVectorMath.topK(semanticVec, stored, limit = 40)
-                                .mapNotNull { (id, sim) ->
-                                    val item = byId[id] ?: return@mapNotNull null
-                                    VisualSearchResult(
-                                        item = item,
-                                        evidenceLabel = "Visual similarity",
-                                        detailText = "On-device SigLIP 2 match",
-                                        sortScore = sim.toDouble(),
-                                        isSemanticMatch = true,
-                                    )
-                                }
-                            return@withContext VisualSearchResponse(hits, elapsedMs = elapsed(startMs))
-                        }
-                    }
-
-                    // Honest fallback to perceptual dHash64 similarity — NEVER claims semantic AI match
+                    // Perceptual dHash64 fallback only while initial SigLIP indexing is still finishing
                     val refHash = Phase2MediaTools.computeDHash64Hex(bmp)
                     val matches = images.mapNotNull { item ->
                         val otherHash = item.fingerprint.perceptualHashHex ?: return@mapNotNull null
@@ -330,7 +225,7 @@ class VisualSearchRepositoryImpl @Inject constructor(
                     }.sortedByDescending { it.sortScore }
                     VisualSearchResponse(
                         results = matches,
-                        modelNotice = "Showing perceptual matches only. Set up Photo Search by Description (147 MB) in AI models & storage for meaning-based visual search.",
+                        modelNotice = "Built-in visual index is still warming up. Showing perceptual matches for now.",
                         elapsedMs = elapsed(startMs),
                     )
                 } finally {
