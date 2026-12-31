@@ -3,12 +3,16 @@ package com.omnisense.feature.search
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.omnisense.core.domain.CentralModelRegistry
 import com.omnisense.core.domain.FilterOperator
 import com.omnisense.core.domain.FilterSource
 import com.omnisense.core.domain.FilterType
 import com.omnisense.core.domain.IndexRepository
 import com.omnisense.core.domain.IndexStatus
 import com.omnisense.core.domain.ItemKind
+import com.omnisense.core.domain.ModelLifecycleState
+import com.omnisense.core.domain.ModelManagerRepository
+import com.omnisense.core.domain.PhotoEmbeddingProgress
 import com.omnisense.core.domain.RankingProfile
 import com.omnisense.core.domain.RecentSearch
 import com.omnisense.core.domain.SavedRepository
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,6 +66,7 @@ class SearchViewModel @Inject constructor(
     private val indexRepository: IndexRepository,
     private val savedRepository: SavedRepository,
     private val settingsRepository: SettingsRepository,
+    private val modelManagerRepository: ModelManagerRepository,
 ) : ViewModel() {
 
     private val parser = NaturalLanguageQueryParser()
@@ -83,6 +89,15 @@ class SearchViewModel @Inject constructor(
 
     val preferences: StateFlow<UserPreferences> = settingsRepository.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
+
+    val isPhotoSearchReady: StateFlow<Boolean> = modelManagerRepository.observeEntries()
+        .map { entries ->
+            entries.firstOrNull { it.descriptor.id == CentralModelRegistry.CLIP_VIT_B32.id }?.state == ModelLifecycleState.Ready
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val photoEmbedProgress: StateFlow<PhotoEmbeddingProgress> = modelManagerRepository.observePhotoEmbeddingProgress()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhotoEmbeddingProgress())
 
     private var activeSearchJob: Job? = null
     private var announceJob: Job? = null
@@ -247,6 +262,7 @@ class SearchViewModel @Inject constructor(
             indexRepository.refreshSourcePermissions()
             indexRepository.ensureTier0Indexed()
             indexRepository.triggerTier1Indexing()
+            modelManagerRepository.triggerPhotoEmbeddingIndex()
             if (_state.value.rawQuery.isNotBlank() || _state.value.scope != SearchScope.ALL || _state.value.userFilters.isNotEmpty()) {
                 executeSearch(immediate = true)
             }
@@ -296,7 +312,7 @@ class SearchViewModel @Inject constructor(
                     it.copy(
                         results = emission.results,
                         groups = grouped,
-                        isQuerying = false,
+                        isQuerying = !emission.isSemanticComplete,
                         isSemanticComplete = emission.isSemanticComplete,
                         semanticUnavailableReason = emission.semanticUnavailableReason,
                         elapsedMs = emission.elapsedMs,

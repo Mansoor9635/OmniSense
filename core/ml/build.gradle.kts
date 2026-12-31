@@ -39,9 +39,17 @@ dependencies {
     implementation(libs.androidx.camera.core)
     // Phase 3 offline inference runtime (MIT license)
     implementation(libs.onnxruntime.android)
+    // On-device text-to-image runtime (Apache 2.0).
+    // tasks-vision-image-generator invokes Any$Builder.build()->Any, which exists in
+    // protobuf-java:4.26.1 (also includes GeneratedMessageLite) rather than protobuf-javalite.
+    implementation(libs.mediapipe.image.generator) {
+        exclude(group = "com.google.protobuf", module = "protobuf-javalite")
+    }
+    implementation(libs.protobuf.java)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

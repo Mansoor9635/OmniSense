@@ -26,6 +26,7 @@ import com.omnisense.core.domain.MatchSnippet
 import com.omnisense.core.domain.MetadataMatcher
 import com.omnisense.core.domain.OcrBlock
 import com.omnisense.core.domain.PeekPayload
+import com.omnisense.core.domain.QuantizedVectorMath
 import com.omnisense.core.domain.RecentSearch
 import com.omnisense.core.domain.RrfRanker
 import com.omnisense.core.domain.SavedRepository
@@ -408,15 +409,60 @@ class SearchRepositoryImpl @Inject constructor(
         } else emptyList()
 
         val fused = RrfRanker.fuse(l1Hits, l2Hits, emptyList(), query.rankingProfile).take(query.limit)
+        val canRunClip = query.includeSemantic &&
+            semanticEngine.isClipReady &&
+            (query.scope == SearchScope.ALL || query.scope == SearchScope.PHOTOS)
         emit(
             SearchEmission(
                 queryId = query.queryId,
                 results = fused,
-                isSemanticComplete = !semanticEngine.isAvailable || !query.includeSemantic,
-                semanticUnavailableReason = if (query.includeSemantic && !semanticEngine.isAvailable) semanticEngine.unavailableReason else null,
+                isSemanticComplete = !canRunClip,
+                semanticUnavailableReason = if (query.includeSemantic && !semanticEngine.isClipReady) semanticEngine.unavailableReason else null,
                 elapsedMs = System.currentTimeMillis() - startMs,
             )
         )
+
+        // Layer 3 — Progressive on-device CLIP ViT-B/32 Text-to-Image Photo Retrieval
+        if (canRunClip) {
+            val packId = semanticEngine.activeClipPackId
+            val queryVec = if (packId != null) semanticEngine.embedClipText(combinedText) else null
+            val stored = if (packId != null && queryVec != null) {
+                dao.getEmbeddingsForPack(packId)
+                    .filter { it.itemId in eligibleMap }
+                    .map { Triple(it.itemId, it.vectorInt8, it.scale) }
+            } else emptyList()
+            val fusedWithVisual = if (queryVec != null && stored.isNotEmpty()) {
+                val scored = QuantizedVectorMath.topK(queryVec, stored, limit = 30, minSimilarity = 0.22f)
+                val topScore = scored.firstOrNull()?.second ?: 0f
+                val cutoff = maxOf(0.22f, topScore - 0.055f)
+                val l3Hits = scored
+                    .filter { it.second >= cutoff }
+                    .take(24)
+                    .mapIndexed { idx, (id, _) ->
+                        val ent = eligibleMap.getValue(id)
+                        RrfRanker.LayerHit(
+                            item = ent.toDomain(),
+                            rank = idx + 1,
+                            evidences = listOf(
+                                MatchEvidence(
+                                    type = EvidenceType.VISUAL_SIMILARITY,
+                                    label = "Visual match",
+                                )
+                            ),
+                        )
+                    }
+                RrfRanker.fuse(l1Hits, l2Hits, l3Hits, query.rankingProfile).take(query.limit)
+            } else fused
+            emit(
+                SearchEmission(
+                    queryId = query.queryId,
+                    results = fusedWithVisual,
+                    isSemanticComplete = true,
+                    semanticUnavailableReason = null,
+                    elapsedMs = System.currentTimeMillis() - startMs,
+                )
+            )
+        }
     }.flowOn(Dispatchers.IO)
 
     override fun observeRecentSearches(): Flow<List<RecentSearch>> =

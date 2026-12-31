@@ -360,9 +360,9 @@ fun SettingsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text("OmniSense 0.1.0 (Offline Core)", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text("OmniSense 0.2.0", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                             Text(
-                                "Zero internet permission. All indexing, OCR, barcode reading, and search run locally on this device. No account, no ads, no analytics.",
+                                "Search, OCR, barcode reading, PDFs, duplicates, and redaction run locally on this device. Optional one-time HTTPS downloads fetch verified open-license models only when you approve them. No account, no ads, no analytics.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.textSecondary,
                             )
@@ -410,6 +410,7 @@ fun IndexHubScreen(
     val skipped by viewModel.skipped.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val c = OmniTheme.colors
+    var confirmRemoveSource by remember { mutableStateOf<ContentSource?>(null) }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) viewModel.onFolderAdded(context, uri)
     }
@@ -427,7 +428,7 @@ fun IndexHubScreen(
                         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
                         }
-                        Text("Index & Privacy Hub", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                        Text("Search locations & privacy", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
                     HorizontalDivider(color = c.divider)
                 }
@@ -493,15 +494,22 @@ fun IndexHubScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(src.displayName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                    val friendlyStatus = when {
+                                        !src.enabled -> "Paused"
+                                        src.accessState.name == "GRANTED" -> "Accessible"
+                                        src.accessState.name == "PARTIAL" -> "Selected items only"
+                                        src.accessState.name == "REVOKED" -> "Access changed — reconnect"
+                                        else -> "Not enabled"
+                                    }
                                     Text(
-                                        "${src.accessState.name.lowercase().replaceFirstChar { it.uppercase() }} · ${OmniFormatters.formatCount(src.itemCount)} ${if (src.itemCount == 1) "item" else "items"}",
+                                        "$friendlyStatus · ${OmniFormatters.formatCount(src.itemCount)} ${if (src.itemCount == 1) "item" else "items"}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = c.textTertiary,
+                                        color = if (src.accessState.name == "REVOKED") c.warning else c.textTertiary,
                                     )
                                 }
                                 if (src.type == ContentSourceType.DOCUMENT_FOLDER) {
-                                    IconButton(onClick = { viewModel.forgetSource(src.sourceId) }) {
-                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Forget ${src.displayName}", tint = c.textTertiary)
+                                    IconButton(onClick = { confirmRemoveSource = src }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove ${src.displayName} from search", tint = c.textTertiary)
                                     }
                                 }
                                 Switch(
@@ -522,8 +530,8 @@ fun IndexHubScreen(
                             ) {
                                 Icon(Icons.Outlined.Memory, contentDescription = null, tint = c.accent, modifier = Modifier.size(22.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Local AI model packs", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                    Text("Import & verify optional ONNX models offline", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                    Text("AI models & storage", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                    Text("Set up smart search, image creation & manage disk space", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                                 }
                                 Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = c.textTertiary)
                             }
@@ -559,6 +567,30 @@ fun IndexHubScreen(
                 }
             }
         }
+    }
+
+    confirmRemoveSource?.let { src ->
+        AlertDialog(
+            onDismissRequest = { confirmRemoveSource = null },
+            containerColor = c.elevatedSurface,
+            title = { Text("Remove ${src.displayName} from search?", color = c.textPrimary) },
+            text = {
+                Text(
+                    "OmniSense will stop indexing this location and remove its search entries. Files on your device are never deleted.",
+                    color = c.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = src.sourceId
+                    confirmRemoveSource = null
+                    viewModel.forgetSource(id)
+                }) { Text("Remove from search", color = c.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveSource = null }) { Text("Cancel", color = c.textSecondary) }
+            },
+        )
     }
 }
 

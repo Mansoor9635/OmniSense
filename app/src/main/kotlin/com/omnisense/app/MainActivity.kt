@@ -31,10 +31,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
@@ -90,6 +92,7 @@ import com.omnisense.core.domain.SearchScope
 import com.omnisense.core.domain.SettingsRepository
 import com.omnisense.core.domain.UserPreferences
 import com.omnisense.feature.collections.DuplicatesScreen
+import com.omnisense.feature.create.CreateScreen
 import com.omnisense.feature.explore.ExploreScreen
 import com.omnisense.feature.indexing.ModelPacksScreen
 import com.omnisense.feature.onboarding.OnboardingScreen
@@ -270,6 +273,7 @@ private data class TopTab(
 
 private val TOP_TABS = listOf(
     TopTab("search", "Search", Icons.Outlined.Search, Icons.Rounded.Search),
+    TopTab("create", "Create", Icons.Outlined.Palette, Icons.Rounded.Palette),
     TopTab("explore", "Explore", Icons.Outlined.Explore, Icons.Rounded.Explore),
     TopTab("saved", "Saved", Icons.Outlined.BookmarkBorder, Icons.Rounded.Bookmark),
     TopTab("settings", "Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
@@ -473,6 +477,7 @@ private fun OmniSenseRoot(
                                         onPickImageForVisual = {
                                             navController.navigate("visual_search")
                                         },
+                                        onOpenModelsManager = { navController.navigate("model_packs") },
                                         focusSignal = focusSignal,
                                         modifier = Modifier.width(420.dp),
                                     )
@@ -511,9 +516,19 @@ private fun OmniSenseRoot(
                                     onPickImageForVisual = {
                                         navController.navigate("visual_search")
                                     },
+                                    onOpenModelsManager = { navController.navigate("model_packs") },
                                     focusSignal = focusSignal,
                                 )
                             }
+                        }
+                        composable("create") {
+                            CreateScreen(
+                                onOpenModelsManager = { navController.navigate("model_packs") },
+                                onEditLocalPhoto = { uriStr ->
+                                    val enc = URLEncoder.encode(uriStr, "UTF-8")
+                                    navController.navigate("redact/$enc")
+                                },
+                            )
                         }
                         composable("explore") {
                             ExploreScreen(

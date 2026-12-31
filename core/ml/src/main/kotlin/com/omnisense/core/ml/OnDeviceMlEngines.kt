@@ -29,7 +29,10 @@ data class BarcodeExtractionResult(
  */
 interface SemanticEmbeddingEngine {
     val isAvailable: Boolean
+    val isClipReady: Boolean get() = false
+    val activeClipPackId: String? get() = null
     val unavailableReason: String?
+    suspend fun embedClipText(query: String): FloatArray? = null
 }
 
 @Singleton

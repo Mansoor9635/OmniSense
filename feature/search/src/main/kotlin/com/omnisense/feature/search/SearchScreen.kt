@@ -44,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -100,11 +101,14 @@ fun SearchScreen(
     onPickImageForVisual: () -> Unit,
     modifier: Modifier = Modifier,
     focusSignal: Int = 0,
+    onOpenModelsManager: () -> Unit = onOpenIndexHub,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val indexStatus by viewModel.indexStatus.collectAsStateWithLifecycle()
     val recent by viewModel.recentSearches.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val isPhotoSearchReady by viewModel.isPhotoSearchReady.collectAsStateWithLifecycle()
+    val photoEmbedProgress by viewModel.photoEmbedProgress.collectAsStateWithLifecycle()
     val c = OmniTheme.colors
     val focusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
@@ -401,7 +405,7 @@ fun SearchScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Try: “tax pdf last month” or “error 404 screenshot”",
+                                    text = "Try: “sunset mountains”, “dog on beach”, or “tax pdf”",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.textTertiary,
                                 )
@@ -475,6 +479,53 @@ fun SearchScreen(
                                                 contentDescription = if (prefs.mediaGridMode) "Switch to list view" else "Switch to grid view",
                                                 tint = c.textSecondary,
                                                 modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (state.scope == SearchScope.PHOTOS && !isPhotoSearchReady) {
+                                item(key = "clip_setup_banner") {
+                                    OmniCard(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Text(
+                                                "Describe any photo to find it offline (147 MB setup).",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = c.textSecondary,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = onOpenModelsManager) {
+                                                Text("Set up", color = c.accent)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (photoEmbedProgress.isRunning && (state.scope == SearchScope.PHOTOS || state.scope == SearchScope.ALL)) {
+                                item(key = "clip_indexing_banner") {
+                                    OmniCard(modifier = Modifier.fillMaxWidth()) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                "Analyzing photos for description search · ${photoEmbedProgress.indexedCount} / ${photoEmbedProgress.totalCount}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                color = c.textPrimary,
+                                            )
+                                            LinearProgressIndicator(
+                                                progress = {
+                                                    if (photoEmbedProgress.totalCount > 0) {
+                                                        (photoEmbedProgress.indexedCount.toFloat() / photoEmbedProgress.totalCount.toFloat()).coerceIn(0f, 1f)
+                                                    } else 0f
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = c.accent,
+                                                trackColor = c.divider,
                                             )
                                         }
                                     }

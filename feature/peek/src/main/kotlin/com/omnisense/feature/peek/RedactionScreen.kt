@@ -105,9 +105,9 @@ class RedactionViewModel @Inject constructor(
     fun load(itemId: String) {
         _state.value = RedactionUiState.Loading
         viewModelScope.launch {
-            val payload = searchRepository.getPeekPayload(itemId)
-            val uriStr = payload?.item?.localUri
-            if (payload == null || uriStr.isNullOrBlank()) {
+            val payload = if (itemId.startsWith("content://") || itemId.startsWith("file://")) null else searchRepository.getPeekPayload(itemId)
+            val uriStr = payload?.item?.localUri ?: itemId.takeIf { it.startsWith("content://") || it.startsWith("file://") }
+            if (uriStr.isNullOrBlank()) {
                 _state.value = RedactionUiState.Error("Couldn’t load the source image.")
                 return@launch
             }
@@ -117,7 +117,7 @@ class RedactionViewModel @Inject constructor(
                 return@launch
             }
             // Auto-suggest redaction boxes strictly from OCR lines matching sensitive patterns
-            val suggested = payload.ocrBlocks.mapNotNull { block ->
+            val suggested = payload?.ocrBlocks.orEmpty().mapNotNull { block ->
                 val hits = EntityDetector.detect(itemId, block.text, "OCR")
                 if (hits.any { it.isSensitive }) {
                     val b = block.normalizedBox
@@ -132,7 +132,7 @@ class RedactionViewModel @Inject constructor(
                     )
                 } else null
             }
-            _state.value = RedactionUiState.Ready(payload.item.title, bmp, suggested)
+            _state.value = RedactionUiState.Ready(payload?.item?.title ?: "Selected photo", bmp, suggested)
         }
     }
 

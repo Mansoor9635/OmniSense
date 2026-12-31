@@ -269,6 +269,27 @@ class VisualSearchRepositoryImpl @Inject constructor(
                 val bmp = extractor.decodeUprightBitmap(uri, maxDimPx = 512)
                     ?: return@withContext VisualSearchResponse(emptyList(), modelNotice = "Couldn’t decode reference image.", elapsedMs = elapsed(startMs))
                 try {
+                    val clipVec = if (onnxEngine.isClipReady) onnxEngine.embedClipImage(bmp) else null
+                    if (clipVec != null) {
+                        val stored = dao.getEmbeddingsForPack(OnnxEmbeddingEngine.CLIP_PACK_ID)
+                            .map { Triple(it.itemId, it.vectorInt8, it.scale) }
+                        if (stored.isNotEmpty()) {
+                            val byId = allItems.associateBy { it.itemId }
+                            val hits = QuantizedVectorMath.topK(clipVec, stored, limit = 40, minSimilarity = 0.55f)
+                                .mapNotNull { (id, sim) ->
+                                    val item = byId[id] ?: return@mapNotNull null
+                                    VisualSearchResult(
+                                        item = item,
+                                        evidenceLabel = "Visual match",
+                                        detailText = "On-device photo meaning match",
+                                        sortScore = sim.toDouble(),
+                                        isSemanticMatch = true,
+                                    )
+                                }
+                            return@withContext VisualSearchResponse(hits, elapsedMs = elapsed(startMs))
+                        }
+                    }
+
                     val semanticVec = onnxEngine.embedImage(bmp)
                     if (semanticVec != null) {
                         val stored = dao.getEmbeddingsForPack("siglip2_base_int8")
@@ -309,7 +330,7 @@ class VisualSearchRepositoryImpl @Inject constructor(
                     }.sortedByDescending { it.sortScore }
                     VisualSearchResponse(
                         results = matches,
-                        modelNotice = "Showing perceptual matches only. Import SigLIP 2 Base (INT8) in Model packs for meaning-based visual search.",
+                        modelNotice = "Showing perceptual matches only. Set up Photo Search by Description (147 MB) in AI models & storage for meaning-based visual search.",
                         elapsedMs = elapsed(startMs),
                     )
                 } finally {
