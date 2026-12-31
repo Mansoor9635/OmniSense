@@ -2,6 +2,13 @@ package com.omnisense.feature.peek
 
 import android.net.Uri
 import android.view.ViewGroup
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -42,15 +50,20 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.omnisense.core.common.OmniFormatters
+import com.omnisense.core.designsystem.OmniHaptics
 import com.omnisense.core.designsystem.OmniMonoStyle
+import com.omnisense.core.designsystem.OmniMotion
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.PeekPayload
 import com.omnisense.core.ui.OmniCard
+import com.omnisense.core.ui.OmniCategoryBadge
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun VideoPeekContent(payload: PeekPayload) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val c = OmniTheme.colors
     val uriStr = payload.item.localUri ?: return
 
@@ -104,6 +117,7 @@ internal fun VideoPeekContent(payload: PeekPayload) {
 @Composable
 internal fun AudioPeekContent(payload: PeekPayload) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val c = OmniTheme.colors
     val uriStr = payload.item.localUri ?: return
 
@@ -152,13 +166,13 @@ internal fun AudioPeekContent(payload: PeekPayload) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(Icons.Outlined.AudioFile, contentDescription = null, tint = c.typeAudio, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(payload.item.title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        OmniCategoryBadge(icon = Icons.Outlined.AudioFile, tint = c.typeAudio, size = 84.dp, iconSize = 40.dp)
+        Spacer(Modifier.height(20.dp))
+        Text(payload.item.title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
         Spacer(Modifier.height(4.dp))
         Text(payload.item.displayPath, style = MaterialTheme.typography.bodySmall, color = c.textTertiary)
-        Spacer(Modifier.height(24.dp))
-        OmniCard(modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(28.dp))
+        OmniCard(modifier = Modifier.fillMaxWidth(), containerColor = c.elevatedSurface) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -182,15 +196,29 @@ internal fun AudioPeekContent(payload: PeekPayload) {
                 ) {
                     Text(OmniFormatters.formatDuration(posMs), style = OmniMonoStyle.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
                     IconButton(
-                        onClick = { if (player.isPlaying) player.pause() else player.play() },
+                        onClick = {
+                            OmniHaptics.selection(haptic)
+                            if (player.isPlaying) player.pause() else player.play()
+                        },
                         modifier = Modifier.size(52.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = c.accent,
-                            modifier = Modifier.size(32.dp),
-                        )
+                        val reduceMotion = OmniTheme.reduceMotion
+                        AnimatedContent(
+                            targetState = isPlaying,
+                            transitionSpec = {
+                                if (reduceMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                else (fadeIn(tween(OmniMotion.Duration.Micro)) + scaleIn(initialScale = 0.78f, animationSpec = OmniSpring.snap())) togetherWith
+                                    (fadeOut(tween(OmniMotion.Duration.Micro)) + scaleOut(targetScale = 0.78f))
+                            },
+                            label = "play_pause_icon",
+                        ) { playing ->
+                            Icon(
+                                imageVector = if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                contentDescription = if (playing) "Pause" else "Play",
+                                tint = c.accent,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
                     }
                     Text(OmniFormatters.formatDuration(durMs), style = OmniMonoStyle.copy(fontFeatureSettings = "tnum"), color = c.textSecondary)
                 }

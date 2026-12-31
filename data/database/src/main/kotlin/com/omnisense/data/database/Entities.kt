@@ -151,12 +151,13 @@ data class EntityHitEntity(
 
 @Entity(
     tableName = "item_embeddings",
+    primaryKeys = ["itemId", "packId"],
     indices = [
         Index(value = ["packId"]),
     ],
 )
 data class ItemEmbeddingEntity(
-    @PrimaryKey val itemId: String,
+    val itemId: String,
     val packId: String,
     val dim: Int,
     val vectorInt8: ByteArray,
@@ -165,7 +166,7 @@ data class ItemEmbeddingEntity(
 ) {
     override fun equals(other: Any?): Boolean =
         other is ItemEmbeddingEntity && itemId == other.itemId && packId == other.packId && vectorInt8.contentEquals(other.vectorInt8)
-    override fun hashCode(): Int = 31 * itemId.hashCode() + vectorInt8.contentHashCode()
+    override fun hashCode(): Int = 31 * (31 * itemId.hashCode() + packId.hashCode()) + vectorInt8.contentHashCode()
 }
 
 @Entity(tableName = "installed_models")

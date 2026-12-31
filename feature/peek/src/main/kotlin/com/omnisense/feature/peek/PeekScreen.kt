@@ -7,11 +7,20 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +42,7 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -81,6 +91,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,7 +103,10 @@ import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.omnisense.core.common.OmniFormatters
+import com.omnisense.core.designsystem.OmniHaptics
 import com.omnisense.core.designsystem.OmniMonoStyle
+import com.omnisense.core.designsystem.OmniMotion
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.designsystem.itemKindBadge
 import com.omnisense.core.domain.IndexRepository
@@ -102,11 +116,14 @@ import com.omnisense.core.domain.SavedRepository
 import com.omnisense.core.domain.SearchRepository
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
+import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniLoadingIndicator
 import com.omnisense.core.ui.OmniPrimaryButton
+import com.omnisense.core.ui.OmniTopBar
 import com.omnisense.core.ui.SearchScopeChip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,6 +202,11 @@ fun PeekScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val reduceMotion = OmniTheme.reduceMotion
+    val dismissOffsetY = remember { Animatable(0f) }
+    val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
+    var imageZoomed by remember(itemId) { mutableStateOf(false) }
+    var justCopied by remember(itemId) { mutableStateOf(false) }
 
     fun showToast(msg: String) {
         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -193,8 +215,13 @@ fun PeekScreen(
     fun copyToClipboard(label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        OmniHaptics.selection(haptic)
+        justCopied = true
         showToast("Copied to clipboard")
+        scope.launch {
+            delay(1_400L)
+            justCopied = false
+        }
     }
 
     fun openExternal(payload: PeekPayload) {
@@ -242,61 +269,45 @@ fun PeekScreen(
         topBar = {
             if (state is PeekUiState.Ready) {
                 val payload = (state as PeekUiState.Ready).payload
-                Surface(color = c.primarySurface) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                val peekMeta = buildString {
+                    append(itemKindBadge(payload.item.kind, payload.item.extension))
+                    if (payload.item.sizeBytes > 0L) {
+                        append(" · ")
+                        append(OmniFormatters.formatBytes(payload.item.sizeBytes))
+                    }
+                }
+                OmniTopBar(
+                    title = payload.item.title,
+                    subtitle = peekMeta,
+                    onBack = if (showBackButton) onBack else null,
+                    trailingContent = {
+                        IconButton(
+                            onClick = {
+                                viewModel.togglePin(payload.item.itemId) { pinned ->
+                                    OmniHaptics.confirm(haptic)
+                                    showToast(if (pinned) "Pinned to Saved" else "Removed from Saved")
+                                }
+                            },
+                            modifier = Modifier.size(48.dp),
                         ) {
-                            if (showBackButton) {
-                                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
-                                }
-                            } else {
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    payload.item.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = c.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val peekMeta = buildString {
-                                    append(itemKindBadge(payload.item.kind, payload.item.extension))
-                                    if (payload.item.sizeBytes > 0L) {
-                                        append(" · ")
-                                        append(OmniFormatters.formatBytes(payload.item.sizeBytes))
-                                    }
-                                }
-                                Text(
-                                    peekMeta,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = c.textTertiary,
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    viewModel.togglePin(payload.item.itemId) { pinned ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        showToast(if (pinned) "Pinned to Saved" else "Removed from Saved")
-                                    }
+                            AnimatedContent(
+                                targetState = payload.item.isPinned,
+                                transitionSpec = {
+                                    if (reduceMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                    else (fadeIn(tween(OmniMotion.Duration.Quick)) + scaleIn(initialScale = 0.72f, animationSpec = OmniSpring.emphasis())) togetherWith
+                                        fadeOut(tween(OmniMotion.Duration.Micro))
                                 },
-                                modifier = Modifier.size(48.dp),
-                            ) {
+                                label = "peek_pin_icon",
+                            ) { pinned ->
                                 Icon(
-                                    imageVector = if (payload.item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                                    contentDescription = if (payload.item.isPinned) "Unpin" else "Pin",
-                                    tint = if (payload.item.isPinned) c.accent else c.textSecondary,
+                                    imageVector = if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = if (pinned) "Unpin" else "Pin",
+                                    tint = if (pinned) c.accent else c.textSecondary,
                                 )
                             }
                         }
-                        HorizontalDivider(color = c.divider)
-                    }
-                }
+                    },
+                )
             }
         },
         bottomBar = {
@@ -305,28 +316,29 @@ fun PeekScreen(
                 val isActionOnly = payload.item.kind == ItemKind.APP || payload.item.kind == ItemKind.SETTING
                 val snippetText = payload.fullOcrText ?: payload.textContent?.take(500) ?: payload.pages.firstOrNull()?.text?.take(500) ?: payload.qrPayloads.joinToString("\n").ifBlank { null }
                 if (!isActionOnly) {
-                    Surface(color = c.elevatedSurface.copy(alpha = 0.96f)) {
+                    Surface(color = c.primarySurface) {
                         Column {
-                            HorizontalDivider(color = c.divider)
+                            OmniHairlineDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (snippetText != null) {
                                     PeekActionButton(
-                                        icon = Icons.Outlined.ContentCopy,
-                                        label = "Copy",
+                                        icon = if (justCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                                        label = if (justCopied) "Copied" else "Copy",
                                         onClick = { copyToClipboard(payload.item.title, snippetText) },
+                                        emphasized = justCopied,
                                     )
                                     PeekActionButton(
                                         icon = Icons.Outlined.BookmarkAdd,
                                         label = "Save",
                                         onClick = {
                                             viewModel.saveSnippet(payload, snippetText, itemKindBadge(payload.item.kind, payload.item.extension)) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                OmniHaptics.confirm(haptic)
                                                 showToast("Snippet saved")
                                             }
                                         },
@@ -357,10 +369,48 @@ fun PeekScreen(
             }
         },
     ) { innerPadding ->
+        val readyKind = (state as? PeekUiState.Ready)?.payload?.item?.kind
+        val allowSwipeDismiss = showBackButton && !imageZoomed && readyKind in setOf(
+            ItemKind.IMAGE, ItemKind.SCREENSHOT, ItemKind.AUDIO, ItemKind.APP, ItemKind.SETTING, ItemKind.OTHER,
+        )
+        val dragFraction = (dismissOffsetY.value / (dismissThresholdPx * 2.2f)).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .graphicsLayer {
+                    translationY = dismissOffsetY.value
+                    val s = 1f - (dragFraction * 0.06f)
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - (dragFraction * 0.35f)
+                }
+                .then(
+                    if (allowSwipeDismiss) {
+                        Modifier.pointerInput(itemId, allowSwipeDismiss) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (dismissOffsetY.value > dismissThresholdPx) {
+                                        onBack()
+                                    } else {
+                                        scope.launch {
+                                            dismissOffsetY.animateTo(0f, if (reduceMotion) tween(0) else OmniSpring.soft())
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        dismissOffsetY.animateTo(0f, if (reduceMotion) tween(0) else OmniSpring.soft())
+                                    }
+                                },
+                                onVerticalDrag = { _, dragAmount ->
+                                    val next = (dismissOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                    scope.launch { dismissOffsetY.snapTo(next) }
+                                },
+                            )
+                        }
+                    } else Modifier
+                ),
         ) {
             when (val s = state) {
                 PeekUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -376,7 +426,11 @@ fun PeekScreen(
                 is PeekUiState.Ready -> {
                     val p = s.payload
                     when (p.item.kind) {
-                        ItemKind.IMAGE, ItemKind.SCREENSHOT -> ImagePeekContent(p, s.queryTerms)
+                        ItemKind.IMAGE, ItemKind.SCREENSHOT -> ImagePeekContent(
+                            payload = p,
+                            queryTerms = s.queryTerms,
+                            onZoomStateChanged = { imageZoomed = it },
+                        )
                         ItemKind.PDF -> PdfPeekContent(p, s.queryTerms)
                         ItemKind.ARCHIVE -> ArchiveTreePeekContent(p, s.queryTerms)
                         ItemKind.CODE, ItemKind.TEXT -> CodeOrTextPeekContent(p, s.queryTerms)
@@ -403,19 +457,35 @@ private fun PeekActionButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(horizontal = 4.dp),
     ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-            Icon(icon, contentDescription = label, tint = if (emphasized) c.accent else c.textPrimary, modifier = Modifier.size(22.dp))
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(if (emphasized) c.accentContainer else androidx.compose.ui.graphics.Color.Transparent, OmniTheme.radii.sm),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+                Icon(icon, contentDescription = label, tint = if (emphasized) (if (c.isDark) c.accentHighlight else c.accent) else c.textPrimary, modifier = Modifier.size(21.dp))
+            }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = if (emphasized) c.accent else c.textSecondary)
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (emphasized) (if (c.isDark) c.accentHighlight else c.accent) else c.textSecondary)
     }
 }
 
 @Composable
-private fun ImagePeekContent(payload: PeekPayload, queryTerms: List<String>) {
+private fun ImagePeekContent(
+    payload: PeekPayload,
+    queryTerms: List<String>,
+    onZoomStateChanged: (Boolean) -> Unit = {},
+) {
     val c = OmniTheme.colors
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showOcrOverlay by remember { mutableStateOf(payload.ocrBlocks.isNotEmpty()) }
+
+    LaunchedEffect(scale) {
+        onZoomStateChanged(scale > 1.02f)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (payload.ocrBlocks.isNotEmpty() || payload.qrPayloads.isNotEmpty()) {
@@ -627,7 +697,7 @@ private fun PdfPeekContent(payload: PeekPayload, queryTerms: List<String>) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (hitPages.isNotEmpty()) {
+            AnimatedVisibility(visible = hitPages.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -645,29 +715,40 @@ private fun PdfPeekContent(payload: PeekPayload, queryTerms: List<String>) {
         }
         HorizontalDivider(color = c.divider)
 
-        if (showExtractedText) {
-            val pageText = payload.pages.firstOrNull { it.pageNumber == pageIdx + 1 }?.text ?: "No embedded text extracted for this page."
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Text(pageText, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-            }
-        } else if (rendered != null) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                androidx.compose.foundation.Image(
-                    bitmap = rendered!!,
-                    contentDescription = "PDF page ${pageIdx + 1}",
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().border(1.dp, c.divider),
+        val reduceMotion = OmniTheme.reduceMotion
+        AnimatedContent(
+            targetState = showExtractedText,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                val dur = if (reduceMotion) 0 else OmniMotion.Duration.Quick
+                fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
+            },
+            label = "pdf_view_mode",
+        ) { textMode ->
+            if (textMode) {
+                val pageText = payload.pages.firstOrNull { it.pageNumber == pageIdx + 1 }?.text ?: "No embedded text extracted for this page."
+                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Text(pageText, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                }
+            } else if (rendered != null) {
+                Box(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    androidx.compose.foundation.Image(
+                        bitmap = rendered!!,
+                        contentDescription = "PDF page ${pageIdx + 1}",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxWidth().border(1.dp, c.divider),
+                    )
+                }
+            } else {
+                OmniEmptyState(
+                    icon = Icons.Outlined.Description,
+                    title = "Preview unavailable",
+                    message = "This PDF may be password-protected or unreadable. Use Open in… to view it externally.",
                 )
             }
-        } else {
-            OmniEmptyState(
-                icon = Icons.Outlined.Description,
-                title = "Preview unavailable",
-                message = "This PDF may be password-protected or unreadable. Use Open in… to view it externally.",
-            )
         }
     }
 }

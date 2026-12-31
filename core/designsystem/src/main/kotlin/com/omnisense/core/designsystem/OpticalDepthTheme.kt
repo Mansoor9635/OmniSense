@@ -1,7 +1,8 @@
 package com.omnisense.core.designsystem
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -29,15 +30,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.omnisense.core.domain.AccentPreset
 import com.omnisense.core.domain.ThemeMode
-import android.os.Build
-import android.provider.Settings
-import androidx.compose.foundation.isSystemInDarkTheme
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Programmatically verified Optical Depth palette.
- * Every text and semantic color meets WCAG AA (>= 4.5:1) across all four tonal surfaces.
+ * Optical Depth 2.0 — Personal Intelligence Workspace palette.
+ * Layered low-saturation surfaces, restrained semantic category tints, and WCAG-clamped accents.
  */
 @Immutable
 data class OmniColors(
@@ -46,11 +42,14 @@ data class OmniColors(
     val primarySurface: Color,
     val elevatedSurface: Color,
     val secondarySurface: Color,
+    val outline: Color,
     val divider: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textTertiary: Color,
     val accent: Color,
+    val accentContainer: Color,
+    val accentHighlight: Color,
     val onAccent: Color,
     val highlightContainer: Color,
     val success: Color,
@@ -64,6 +63,8 @@ data class OmniColors(
     val typeCode: Color,
     val typeArchive: Color,
     val typeDoc: Color,
+    val typeApp: Color,
+    val typeSetting: Color,
 )
 
 @Immutable
@@ -75,37 +76,30 @@ data class OmniSpacing(
     val space20: Dp = 20.dp,
     val space24: Dp = 24.dp,
     val space32: Dp = 32.dp,
+    val space40: Dp = 40.dp,
+    val space48: Dp = 48.dp,
     val minTouchTarget: Dp = 48.dp,
 )
 
 @Immutable
 data class OmniRadii(
-    val sm: RoundedCornerShape = RoundedCornerShape(8.dp),
-    val chip: RoundedCornerShape = RoundedCornerShape(10.dp),
-    val card: RoundedCornerShape = RoundedCornerShape(14.dp),
-    val cardLg: RoundedCornerShape = RoundedCornerShape(16.dp),
-    val sheet: RoundedCornerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    val xs: RoundedCornerShape = RoundedCornerShape(8.dp),
+    val sm: RoundedCornerShape = RoundedCornerShape(12.dp),
+    val chip: RoundedCornerShape = RoundedCornerShape(12.dp),
+    val card: RoundedCornerShape = RoundedCornerShape(16.dp),
+    val cardLg: RoundedCornerShape = RoundedCornerShape(22.dp),
+    val xl: RoundedCornerShape = RoundedCornerShape(28.dp),
+    val sheet: RoundedCornerShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     val search: RoundedCornerShape = RoundedCornerShape(26.dp),
 )
 
-object OmniMotion {
-    const val PRESS_MS = 90
-    const val ICON_MS = 140
-    const val CHIP_MS = 175
-    const val CONTENT_MS = 190
-    const val SHEET_MS = 250
-    const val SHARED_MS = 260
-    const val NAV_MS = 240
-
-    fun <T> chipSpring() = spring<T>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
-}
-
 /**
- * Ensures any accent color (preset, custom, or wallpaper-derived) stays readable (>= 4.5:1)
- * against secondarySurface, and picks the higher-contrast onAccent ink.
+ * Ensures any accent color (preset, custom hue, or wallpaper-derived) stays readable (>= 4.5:1)
+ * against elevatedSurface, derives a harmonious container tint, and picks the best ink.
  */
 object ContrastSolver {
-    private val DarkInk = Color(0xFF0C0F14)
+    private val DarkInk = Color(0xFF062522)
+    private val NeutralDarkInk = Color(0xFF0D1015)
     private val LightInk = Color(0xFFFFFFFF)
 
     fun contrastRatio(fg: Color, bg: Color): Double =
@@ -116,78 +110,117 @@ object ContrastSolver {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(seed.toArgb(), hsl)
         val step = if (isDarkTheme) 0.03f else -0.03f
-        repeat(30) {
-            hsl[2] = (hsl[2] + step).coerceIn(0.05f, 0.96f)
+        repeat(32) {
+            hsl[2] = (hsl[2] + step).coerceIn(0.08f, 0.95f)
             val candidate = Color(ColorUtils.HSLToColor(hsl))
             if (contrastRatio(candidate, againstSurface) >= 4.55) return candidate
         }
-        return if (isDarkTheme) Color(0xFFD5DCE6) else Color(0xFF2B3342)
+        return if (isDarkTheme) Color(0xFFD4DCE6) else Color(0xFF2A3340)
+    }
+
+    fun buildContainer(accent: Color, isDarkTheme: Boolean, surface: Color): Color {
+        val ratio = if (isDarkTheme) 0.22f else 0.13f
+        return Color(ColorUtils.blendARGB(surface.toArgb(), accent.toArgb(), ratio))
+    }
+
+    fun buildHighlight(accent: Color, isDarkTheme: Boolean): Color {
+        val target = if (isDarkTheme) Color.White else Color.Black
+        val blend = if (isDarkTheme) 0.35f else 0.15f
+        return Color(ColorUtils.blendARGB(accent.toArgb(), target.toArgb(), blend))
     }
 
     fun pickOnAccent(accent: Color): Color {
         val cDark = contrastRatio(DarkInk, accent)
+        val cNeutral = contrastRatio(NeutralDarkInk, accent)
         val cLight = contrastRatio(LightInk, accent)
-        return if (cDark >= cLight) DarkInk else LightInk
+        return when {
+            cLight >= cDark && cLight >= cNeutral -> LightInk
+            cDark >= cNeutral -> DarkInk
+            else -> NeutralDarkInk
+        }
     }
 }
 
 private fun buildDarkColors(accentSeed: Color): OmniColors {
-    val secondary = Color(0xFF222B3A)
-    val accent = ContrastSolver.ensureReadableAccent(accentSeed, secondary, isDarkTheme = true)
+    val bg = Color(0xFF0D1015)
+    val base = Color(0xFF141820)
+    val elevated = Color(0xFF1B202A)
+    val higher = Color(0xFF232A35)
+    val accent = ContrastSolver.ensureReadableAccent(accentSeed, higher, isDarkTheme = true)
+    val accentContainer = if (accentSeed == Color(AccentPreset.OPTICAL_TEAL.darkHex)) {
+        Color(0xFF183B3A)
+    } else {
+        ContrastSolver.buildContainer(accent, isDarkTheme = true, surface = base)
+    }
     return OmniColors(
         isDark = true,
-        background = Color(0xFF0C0F14),
-        primarySurface = Color(0xFF141923),
-        elevatedSurface = Color(0xFF1C2331),
-        secondarySurface = secondary,
-        divider = Color(0xFF293343),
-        textPrimary = Color(0xFFF2F5FA),
-        textSecondary = Color(0xFFA6B1C4),
-        textTertiary = Color(0xFF8995A9),
+        background = bg,
+        primarySurface = base,
+        elevatedSurface = elevated,
+        secondarySurface = higher,
+        outline = Color(0xFF303846),
+        divider = Color(0xFF252C37),
+        textPrimary = Color(0xFFF3F5F8),
+        textSecondary = Color(0xFFA8B1BF),
+        textTertiary = Color(0xFF8A95A6),
         accent = accent,
+        accentContainer = accentContainer,
+        accentHighlight = ContrastSolver.buildHighlight(accent, isDarkTheme = true),
         onAccent = ContrastSolver.pickOnAccent(accent),
         highlightContainer = accent.copy(alpha = 0.20f),
-        success = Color(0xFF69C89A),
-        warning = Color(0xFFE7B86A),
-        error = Color(0xFFF08080),
-        sensitive = Color(0xFFD9A0B1),
-        typePdf = Color(0xFFE5989B),
-        typeImage = Color(0xFF2DD4BF),
-        typeVideo = Color(0xFF7FA7E8),
-        typeAudio = Color(0xFFB49CE6),
-        typeCode = Color(0xFF96AABF),
-        typeArchive = Color(0xFFD9B26F),
-        typeDoc = Color(0xFF7FA7E8),
+        success = Color(0xFF6DD1A4),
+        warning = Color(0xFFEAC070),
+        error = Color(0xFFF08A8A),
+        sensitive = Color(0xFFE3A6B6),
+        // Restrained semantic category palette
+        typePdf = Color(0xFFB8A1F5),       // Documents — soft violet
+        typeImage = Color(0xFF7CB4F8),     // Photos — soft blue
+        typeVideo = Color(0xFFF29A85),     // Video — coral
+        typeAudio = Color(0xFFEFC06B),     // Audio — warm amber
+        typeCode = Color(0xFF9CB4CC),      // Code — cool slate
+        typeArchive = Color(0xFFE0A0B6),   // Archives — muted rose
+        typeDoc = Color(0xFFB8A1F5),       // Documents — soft violet
+        typeApp = Color(0xFF9AA6FA),       // Apps — indigo
+        typeSetting = Color(0xFF74CDD8),   // Settings — neutral cyan
     )
 }
 
 private fun buildLightColors(accentSeed: Color): OmniColors {
-    val secondary = Color(0xFFE5EAF1)
-    val accent = ContrastSolver.ensureReadableAccent(accentSeed, secondary, isDarkTheme = false)
+    val bg = Color(0xFFF8F9FC)
+    val base = Color(0xFFFFFFFF)
+    val secondary = Color(0xFFF0F3F7)
+    val higher = Color(0xFFE6EBF2)
+    val accent = ContrastSolver.ensureReadableAccent(accentSeed, higher, isDarkTheme = false)
+    val accentContainer = ContrastSolver.buildContainer(accent, isDarkTheme = false, surface = base)
     return OmniColors(
         isDark = false,
-        background = Color(0xFFF6F7FA),
-        primarySurface = Color(0xFFFFFFFF),
-        elevatedSurface = Color(0xFFEBEEF5),
-        secondarySurface = secondary,
-        divider = Color(0xFFDCE2EB),
-        textPrimary = Color(0xFF11151E),
-        textSecondary = Color(0xFF475166),
-        textTertiary = Color(0xFF5E687A),
+        background = bg,
+        primarySurface = base,
+        elevatedSurface = secondary,
+        secondarySurface = higher,
+        outline = Color(0xFFDCE2EA),
+        divider = Color(0xFFE4E9F0),
+        textPrimary = Color(0xFF171C24),
+        textSecondary = Color(0xFF4D596A),
+        textTertiary = Color(0xFF5F6B7C),
         accent = accent,
+        accentContainer = accentContainer,
+        accentHighlight = ContrastSolver.buildHighlight(accent, isDarkTheme = false),
         onAccent = ContrastSolver.pickOnAccent(accent),
         highlightContainer = accent.copy(alpha = 0.14f),
-        success = Color(0xFF236E4B),
-        warning = Color(0xFF86560B),
-        error = Color(0xFFB93B42),
-        sensitive = Color(0xFF9A4761),
-        typePdf = Color(0xFFA3484C),
-        typeImage = Color(0xFF0F766E),
-        typeVideo = Color(0xFF2F5FA8),
-        typeAudio = Color(0xFF5E4299),
-        typeCode = Color(0xFF445A72),
-        typeArchive = Color(0xFF855A10),
-        typeDoc = Color(0xFF2F5FA8),
+        success = Color(0xFF1F6E4A),
+        warning = Color(0xFF8A590A),
+        error = Color(0xFFB43840),
+        sensitive = Color(0xFF9A435C),
+        typePdf = Color(0xFF5E3FBC),
+        typeImage = Color(0xFF2261AE),
+        typeVideo = Color(0xFFB3462E),
+        typeAudio = Color(0xFF8F5E0A),
+        typeCode = Color(0xFF3E5670),
+        typeArchive = Color(0xFF9B4061),
+        typeDoc = Color(0xFF5E3FBC),
+        typeApp = Color(0xFF3E4CB3),
+        typeSetting = Color(0xFF146C78),
     )
 }
 
@@ -211,6 +244,13 @@ private val InterFontFamily = FontFamily(
 )
 
 val OmniTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-0.7).sp,
+    ),
     displaySmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
@@ -223,14 +263,21 @@ val OmniTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
-        letterSpacing = (-0.3).sp,
+        letterSpacing = (-0.35).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.25).sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.15).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = InterFontFamily,
@@ -244,12 +291,18 @@ val OmniTypography = Typography(
         fontSize = 16.sp,
         lineHeight = 22.sp,
     ),
+    bodyLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+    ),
     bodyMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
+        letterSpacing = 0.08.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = InterFontFamily,
@@ -262,7 +315,7 @@ val OmniTypography = Typography(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 14.sp,
+        lineHeight = 16.sp,
         letterSpacing = 0.1.sp,
     ),
     labelSmall = TextStyle(
@@ -270,7 +323,7 @@ val OmniTypography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.15.sp,
     ),
 )
 
@@ -302,6 +355,8 @@ private fun OmniColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
     darkColorScheme(
         primary = accent,
         onPrimary = onAccent,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = accentHighlight,
         secondary = accent,
         onSecondary = onAccent,
         background = background,
@@ -315,15 +370,17 @@ private fun OmniColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
         surfaceContainer = primarySurface,
         surfaceContainerHigh = elevatedSurface,
         surfaceContainerHighest = secondarySurface,
-        outline = divider,
+        outline = outline,
         outlineVariant = divider,
         error = error,
-        onError = Color(0xFF0C0F14),
+        onError = Color(0xFF0D1015),
     )
 } else {
     lightColorScheme(
         primary = accent,
         onPrimary = onAccent,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = accent,
         secondary = accent,
         onSecondary = onAccent,
         background = background,
@@ -337,7 +394,7 @@ private fun OmniColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
         surfaceContainer = elevatedSurface,
         surfaceContainerHigh = elevatedSurface,
         surfaceContainerHighest = secondarySurface,
-        outline = divider,
+        outline = outline,
         outlineVariant = divider,
         error = error,
         onError = Color.White,
@@ -348,6 +405,7 @@ private fun OmniColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
 fun OmniSenseTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     accentPreset: AccentPreset = AccentPreset.OPTICAL_TEAL,
+    customAccentArgb: Long? = null,
     useDynamicColor: Boolean = false,
     reduceMotionPref: Boolean = false,
     content: @Composable () -> Unit,
@@ -358,11 +416,13 @@ fun OmniSenseTheme(
         ThemeMode.LIGHT -> false
     }
     val context = LocalContext.current
-    val accentSeed = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val dyn = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dyn.primary
-    } else {
-        Color(if (dark) accentPreset.darkHex else accentPreset.lightHex)
+    val accentSeed = when {
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val dyn = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            dyn.primary
+        }
+        customAccentArgb != null -> Color(customAccentArgb.toInt())
+        else -> Color(if (dark) accentPreset.darkHex else accentPreset.lightHex)
     }
 
     val systemAnimDisabled = runCatching {

@@ -3,6 +3,11 @@ package com.omnisense.feature.peek
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,6 +66,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.omnisense.core.designsystem.OmniHaptics
+import com.omnisense.core.designsystem.OmniMotion
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.IndexRepository
 import com.omnisense.core.domain.SearchRepository
@@ -69,9 +76,11 @@ import com.omnisense.core.media.Phase2MediaTools
 import com.omnisense.core.media.RedactionBox
 import com.omnisense.core.parser.EntityDetector
 import com.omnisense.core.ui.OmniCard
+import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniLoadingIndicator
 import com.omnisense.core.ui.OmniPrimaryButton
 import com.omnisense.core.ui.OmniSecondaryButton
+import com.omnisense.core.ui.OmniTopBar
 import com.omnisense.core.ui.SearchScopeChip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,24 +197,16 @@ fun RedactionScreen(
         containerColor = c.background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Surface(color = c.primarySurface) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Redact copy", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                            Text("Original is never overwritten", style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
-                        }
+            OmniTopBar(
+                title = "Redact copy",
+                subtitle = "Original is never overwritten",
+                onBack = onBack,
+                trailingContent = {
+                    Row {
                         IconButton(
                             enabled = boxes.isNotEmpty(),
                             onClick = {
+                                OmniHaptics.selection(haptic)
                                 val last = boxes.removeAt(boxes.lastIndex)
                                 redoStack.add(last)
                             },
@@ -216,6 +217,7 @@ fun RedactionScreen(
                         IconButton(
                             enabled = redoStack.isNotEmpty(),
                             onClick = {
+                                OmniHaptics.selection(haptic)
                                 val next = redoStack.removeAt(redoStack.lastIndex)
                                 boxes.add(next)
                             },
@@ -224,9 +226,8 @@ fun RedactionScreen(
                             Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "Redo", tint = if (redoStack.isNotEmpty()) c.textPrimary else c.textTertiary)
                         }
                     }
-                    HorizontalDivider(color = c.divider)
-                }
-            }
+                },
+            )
         },
         bottomBar = {
             if (ready != null) {
@@ -252,51 +253,62 @@ fun RedactionScreen(
                                 color = c.textSecondary,
                             )
                         }
-                        if (savedUri != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(18.dp))
-                                Text("Saved to Pictures/OmniSense Redacted", style = MaterialTheme.typography.bodySmall, color = c.success, modifier = Modifier.weight(1f))
-                                OmniSecondaryButton(
-                                    text = "Share copy",
+                        val reduceMotion = OmniTheme.reduceMotion
+                        AnimatedContent(
+                            targetState = savedUri != null,
+                            transitionSpec = {
+                                val dur = if (reduceMotion) 0 else OmniMotion.Duration.Quick
+                                fadeIn(tween(dur, easing = OmniMotion.emphasizedDecel)) togetherWith
+                                    fadeOut(tween(if (reduceMotion) 0 else OmniMotion.Duration.Micro))
+                            },
+                            label = "redact_save_state",
+                        ) { isSaved ->
+                            if (isSaved) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(18.dp))
+                                    Text("Saved to Pictures/OmniSense Redacted", style = MaterialTheme.typography.bodySmall, color = c.success, modifier = Modifier.weight(1f))
+                                    OmniSecondaryButton(
+                                        text = "Share copy",
+                                        onClick = {
+                                            val share = Intent(Intent.ACTION_SEND).apply {
+                                                type = "image/png"
+                                                putExtra(Intent.EXTRA_STREAM, savedUri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(share, "Share redacted copy"))
+                                        },
+                                    )
+                                }
+                            } else {
+                                OmniPrimaryButton(
+                                    text = if (saving) "Exporting…" else "Save redacted copy",
+                                    enabled = boxes.isNotEmpty() && !saving,
+                                    modifier = Modifier.fillMaxWidth(),
                                     onClick = {
-                                        val share = Intent(Intent.ACTION_SEND).apply {
-                                            type = "image/png"
-                                            putExtra(Intent.EXTRA_STREAM, savedUri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        saving = true
+                                        scope.launch {
+                                            val uri = Phase2MediaTools.exportRedactedCopy(
+                                                context = context,
+                                                source = ready.bitmap,
+                                                boxes = boxes.toList(),
+                                                originalTitle = ready.title,
+                                            )
+                                            saving = false
+                                            if (uri != null) {
+                                                savedUri = uri
+                                                OmniHaptics.confirm(haptic)
+                                                viewModel.refreshAfterExport()
+                                            } else {
+                                                snackbar.showSnackbar("Couldn’t save redacted copy.")
+                                            }
                                         }
-                                        context.startActivity(Intent.createChooser(share, "Share redacted copy"))
                                     },
                                 )
                             }
-                        } else {
-                            OmniPrimaryButton(
-                                text = if (saving) "Exporting…" else "Save redacted copy",
-                                enabled = boxes.isNotEmpty() && !saving,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    saving = true
-                                    scope.launch {
-                                        val uri = Phase2MediaTools.exportRedactedCopy(
-                                            context = context,
-                                            source = ready.bitmap,
-                                            boxes = boxes.toList(),
-                                            originalTitle = ready.title,
-                                        )
-                                        saving = false
-                                        if (uri != null) {
-                                            savedUri = uri
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.refreshAfterExport()
-                                        } else {
-                                            snackbar.showSnackbar("Couldn’t save redacted copy.")
-                                        }
-                                    }
-                                },
-                            )
                         }
                     }
                 }

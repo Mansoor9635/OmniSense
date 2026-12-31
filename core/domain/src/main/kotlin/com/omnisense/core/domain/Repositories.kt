@@ -52,6 +52,7 @@ interface SettingsRepository {
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setAccentPreset(preset: AccentPreset)
+    suspend fun setCustomAccentArgb(argb: Long?)
     suspend fun setUseDynamicColor(enabled: Boolean)
     suspend fun setDensity(density: ResultDensity)
     suspend fun setMediaGridMode(enabled: Boolean)

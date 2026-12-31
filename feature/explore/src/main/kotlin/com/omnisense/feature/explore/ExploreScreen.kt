@@ -1,5 +1,9 @@
 package com.omnisense.feature.explore
 
+import android.os.Environment
+import android.os.StatFs
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,12 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import android.os.Environment
-import android.os.StatFs
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -35,9 +38,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -45,6 +50,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.omnisense.core.common.OmniFormatters
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.designsystem.itemKindBadge
 import com.omnisense.core.designsystem.itemKindTint
@@ -52,6 +58,7 @@ import com.omnisense.core.domain.CollectionSummary
 import com.omnisense.core.domain.SearchRepository
 import com.omnisense.core.domain.StorageCategorySummary
 import com.omnisense.core.ui.OmniCard
+import com.omnisense.core.ui.OmniCategoryBadge
 import com.omnisense.core.ui.OmniSectionHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -82,6 +89,22 @@ fun ExploreScreen(
     val c = OmniTheme.colors
     val totalIndexedBytes = storage.sumOf { it.totalBytes }
     val totalIndexedCount = storage.sumOf { it.count }
+    val osStorage = remember {
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            stat.availableBytes to stat.totalBytes
+        }.getOrNull()
+    }
+
+    val spotlight = collections.firstOrNull { it.collectionId == "col_screenshots_text" && it.itemCount > 0 }
+        ?: collections.firstOrNull { it.collectionId == "col_duplicates" }
+        ?: collections.firstOrNull()
+    val attentionCols = collections.filter {
+        it.collectionId in setOf("col_duplicates", "col_sensitive", "col_blurry") && it.collectionId != spotlight?.collectionId
+    }
+    val browseCols = collections.filter {
+        it.collectionId != spotlight?.collectionId && it !in attentionCols
+    }
 
     Surface(modifier = modifier.fillMaxSize(), color = c.background) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -89,137 +112,180 @@ fun ExploreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 760.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
+                // Editorial header
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Explore", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Explore", style = MaterialTheme.typography.displaySmall, color = c.textPrimary)
                         Text(
-                            "Smart views built strictly from indexed sources on this device.",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Your device, organized.",
+                            style = MaterialTheme.typography.bodyLarge,
                             color = c.textSecondary,
                         )
                     }
                 }
 
-                // Real indexed storage breakdown card (never pretends to be full device storage)
+                // Compact search coverage overview (not an engineering dashboard)
                 item {
-                    OmniCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("Indexed sources", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Search coverage", style = MaterialTheme.typography.labelMedium, color = c.textTertiary)
+                                Text(
+                                    "${OmniFormatters.formatCount(totalIndexedCount)} items ready",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    color = c.textPrimary,
+                                )
+                            }
+                            if (totalIndexedBytes > 0L) {
                                 Text(
                                     OmniFormatters.formatBytes(totalIndexedBytes),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                     color = c.accent,
                                 )
                             }
+                        }
 
-                            if (totalIndexedBytes > 0L) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(OmniTheme.radii.sm)
-                                        .background(c.elevatedSurface),
-                                ) {
-                                    storage.filter { it.totalBytes > 0L }.forEach { cat ->
-                                        val weight = (cat.totalBytes.toFloat() / totalIndexedBytes.toFloat()).coerceAtLeast(0.02f)
+                        if (totalIndexedBytes > 0L) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(OmniTheme.radii.xs)
+                                    .background(c.elevatedSurface),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                storage.filter { it.totalBytes > 0L }.forEach { cat ->
+                                    val targetWeight = (cat.totalBytes.toFloat() / totalIndexedBytes.toFloat()).coerceAtLeast(0.03f)
+                                    val weight by animateFloatAsState(
+                                        targetValue = targetWeight,
+                                        animationSpec = if (OmniTheme.reduceMotion) tween(0) else OmniSpring.soft(),
+                                        label = "storage_bar_weight",
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(weight.coerceAtLeast(0.01f))
+                                            .fillMaxHeight()
+                                            .clip(OmniTheme.radii.xs)
+                                            .background(itemKindTint(cat.kind)),
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                storage.filter { it.totalBytes > 0L }.take(4).forEach { cat ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
                                         Box(
                                             modifier = Modifier
-                                                .weight(weight)
-                                                .height(8.dp)
-                                                .background(itemKindTint(cat.kind)),
+                                                .size(7.dp)
+                                                .background(itemKindTint(cat.kind), CircleShape),
+                                        )
+                                        Text(
+                                            itemKindBadge(cat.kind),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.textSecondary,
                                         )
                                     }
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    storage.filter { it.totalBytes > 0L }.take(5).forEach { cat ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(8.dp)
-                                                        .background(itemKindTint(cat.kind), CircleShape),
-                                                )
-                                                Text(
-                                                    "${itemKindBadge(cat.kind)} (${cat.count})",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                    color = c.textSecondary,
-                                                )
-                                            }
-                                            Text(
-                                                OmniFormatters.formatBytes(cat.totalBytes),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                color = c.textTertiary,
-                                            )
-                                        }
-                                    }
+                            }
+                        }
+                        if (osStorage != null) {
+                            Text(
+                                "${OmniFormatters.formatBytes(osStorage.first)} free on device",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = c.textTertiary,
+                            )
+                        }
+                    }
+                }
+
+                // Spotlight hero collection
+                if (spotlight != null) {
+                    item {
+                        val tint = collectionTint(spotlight.collectionId)
+                        OmniCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenCollection(spotlight.collectionId) },
+                            containerColor = c.elevatedSurface,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                OmniCategoryBadge(
+                                    icon = collectionIcon(spotlight.collectionId),
+                                    tint = tint,
+                                    size = 52.dp,
+                                    iconSize = 26.dp,
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(spotlight.title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                                    Text(spotlight.subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                    Text(
+                                        "${OmniFormatters.formatCount(spotlight.itemCount)} ${if (spotlight.itemCount == 1) "item" else "items"}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = tint,
+                                    )
                                 }
-                            } else {
-                                Text(
-                                    "${OmniFormatters.formatCount(totalIndexedCount)} items indexed. Add photos or document folders in Settings to see storage breakdown.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.textTertiary,
-                                )
-                            }
-                            val osStorage = androidx.compose.runtime.remember {
-                                runCatching {
-                                    val stat = StatFs(Environment.getDataDirectory().path)
-                                    stat.availableBytes to stat.totalBytes
-                                }.getOrNull()
-                            }
-                            if (osStorage != null) {
-                                Text(
-                                    "Device-wide (OS): ${OmniFormatters.formatBytes(osStorage.first)} free of ${OmniFormatters.formatBytes(osStorage.second)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = c.textTertiary,
-                                )
+                                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = c.textTertiary)
                             }
                         }
                     }
                 }
 
-                item {
-                    OmniSectionHeader(title = "Smart collections")
+                // Smart collections grid
+                if (browseCols.isNotEmpty()) {
+                    item { OmniSectionHeader("Smart collections") }
+                    val rows = browseCols.chunked(2)
+                    items(rows.size) { rowIdx ->
+                        val pair = rows[rowIdx]
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEach { col ->
+                                CollectionTile(
+                                    summary = col,
+                                    onClick = { onOpenCollection(col.collectionId) },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
 
-                val rows = collections.chunked(2)
-                items(rows.size) { rowIdx ->
-                    val pair = rows[rowIdx]
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        pair.forEach { col ->
-                            CollectionCard(
-                                summary = col,
-                                icon = collectionIcon(col.collectionId),
-                                isSensitive = col.collectionId == "col_sensitive",
-                                onClick = { onOpenCollection(col.collectionId) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
+                // Needs attention section (cleanup & privacy review)
+                if (attentionCols.isNotEmpty()) {
+                    item { OmniSectionHeader("Review & cleanup") }
+                    val rows = attentionCols.chunked(2)
+                    items(rows.size) { rowIdx ->
+                        val pair = rows[rowIdx]
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEach { col ->
+                                CollectionTile(
+                                    summary = col,
+                                    onClick = { onOpenCollection(col.collectionId) },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -228,47 +294,56 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun CollectionCard(
+private fun CollectionTile(
     summary: CollectionSummary,
-    icon: ImageVector,
-    isSensitive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = OmniTheme.colors
+    val tint = collectionTint(summary.collectionId)
     OmniCard(modifier = modifier, onClick = onClick) {
         Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxHeight().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSensitive) c.sensitive else c.accent,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = summary.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = c.textPrimary,
-                maxLines = 2,
-            )
-            Text(
-                text = summary.subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = c.textTertiary,
-                maxLines = 2,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "${OmniFormatters.formatCount(summary.itemCount)} ${if (summary.itemCount == 1) "item" else "items"}",
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = if (isSensitive && summary.itemCount > 0) c.sensitive else c.textSecondary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                OmniCategoryBadge(
+                    icon = collectionIcon(summary.collectionId),
+                    tint = tint,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                )
+                Text(
+                    OmniFormatters.formatCount(summary.itemCount),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (summary.itemCount > 0) c.textPrimary else c.textTertiary,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(summary.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 2)
+                Text(summary.subtitle, style = MaterialTheme.typography.labelSmall, color = c.textTertiary, maxLines = 2)
+            }
         }
+    }
+}
+
+@Composable
+private fun collectionTint(id: String): Color {
+    val c = OmniTheme.colors
+    return when (id) {
+        "col_duplicates" -> c.typeArchive
+        "col_sensitive" -> c.sensitive
+        "col_screenshots_text" -> c.typeImage
+        "col_receipts" -> c.typeAudio
+        "col_qr" -> c.typeSetting
+        "col_pdfs" -> c.typePdf
+        "col_blurry" -> c.typeVideo
+        "col_large" -> c.typeApp
+        else -> c.accent
     }
 }
 

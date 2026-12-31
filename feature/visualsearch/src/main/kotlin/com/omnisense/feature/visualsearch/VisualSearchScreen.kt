@@ -3,47 +3,46 @@ package com.omnisense.feature.visualsearch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +58,7 @@ import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.omnisense.core.designsystem.OmniMonoStyle
+import com.omnisense.core.designsystem.OmniMotion
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.VisualSearchMode
 import com.omnisense.core.domain.VisualSearchRepository
@@ -66,8 +66,9 @@ import com.omnisense.core.domain.VisualSearchResult
 import com.omnisense.core.ui.MediaThumbnail
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
+import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniLoadingIndicator
-import com.omnisense.core.ui.OmniPrimaryButton
+import com.omnisense.core.ui.OmniTopBar
 import com.omnisense.core.ui.SearchScopeChip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -103,7 +104,6 @@ class VisualSearchViewModel @Inject constructor(
         )
     )
     val state: StateFlow<VisualSearchUiState> = _state.asStateFlow()
-
     private var searchJob: Job? = null
 
     fun setReferenceUri(uri: String) {
@@ -118,9 +118,7 @@ class VisualSearchViewModel @Inject constructor(
         if (_state.value.referenceUri != null) runSearch()
     }
 
-    fun toggleGrid() {
-        _state.update { it.copy(gridMode = !it.gridMode) }
-    }
+    fun toggleGrid() { _state.update { it.copy(gridMode = !it.gridMode) } }
 
     private fun runSearch() {
         val uri = _state.value.referenceUri ?: return
@@ -168,179 +166,171 @@ fun VisualSearchScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = c.background,
-        topBar = {
-            Surface(color = c.primarySurface) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
-                        }
-                        Text("Visual search", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
-                        if (state.referenceUri != null) {
-                            TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                                Text("Pick another", color = c.accent)
-                            }
+    Surface(modifier = modifier.fillMaxSize(), color = c.background) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OmniTopBar(
+                title = "Visual search",
+                subtitle = if (state.referenceUri != null && state.elapsedMs > 0L) "${state.results.size} matches · ${state.elapsedMs} ms" else null,
+                onBack = onBack,
+                trailingContent = {
+                    if (state.referenceUri != null) {
+                        TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Text("Replace", color = c.accent)
                         }
                     }
-                    HorizontalDivider(color = c.divider)
-                }
-            }
-        },
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            if (state.referenceUri == null) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    OmniEmptyState(
-                        icon = Icons.Outlined.ImageSearch,
-                        title = "Find images using an image",
-                        message = "Pick any photo or screenshot to search for similar layouts, exact copies, resized versions, or matching text — all locally on this device.",
-                    )
-                    OmniPrimaryButton(
-                        text = "Choose reference image",
-                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // Persistent reference image card
-                    item {
-                        OmniCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current).data(state.referenceUri).size(240).build(),
-                                    contentDescription = "Selected reference image",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(64.dp).clip(OmniTheme.radii.chip).background(c.elevatedSurface),
-                                )
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Reference image", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = c.success, modifier = Modifier.size(14.dp))
-                                        Text("Processed on-device only", style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
+                },
+            )
+            val reduceMotion = OmniTheme.reduceMotion
+            AnimatedContent(
+                targetState = state.referenceUri != null,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val dur = if (reduceMotion) 0 else OmniMotion.Duration.Standard
+                    fadeIn(tween(dur, easing = OmniMotion.emphasizedDecel)) togetherWith fadeOut(tween(dur / 2))
+                },
+                label = "visual_search_state",
+            ) { hasReference ->
+                if (!hasReference) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        OmniEmptyState(
+                            icon = Icons.Outlined.ImageSearch,
+                            title = "Find images with an image",
+                            message = "Pick any photo or screenshot to find visually similar shots, exact copies, resized versions, or matching text — processed locally.",
+                            accentTint = c.typeImage,
+                            actionLabel = "Choose image",
+                            onAction = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            usePrimaryAction = true,
+                        )
+                    }
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                        item {
+                            OmniCard(modifier = Modifier.fillMaxWidth(), containerColor = c.elevatedSurface) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(LocalContext.current).data(state.referenceUri).size(260).build(),
+                                        contentDescription = "Selected reference image",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(64.dp).clip(OmniTheme.radii.sm).background(c.secondarySurface),
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Reference image", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Icon(Icons.Outlined.Lock, contentDescription = null, tint = c.success, modifier = Modifier.size(14.dp))
+                                            Text("Analyzed on this device", style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
+                                        }
+                                    }
+                                    IconButton(onClick = viewModel::toggleGrid, modifier = Modifier.size(48.dp)) {
+                                        Icon(
+                                            imageVector = if (state.gridMode) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
+                                            contentDescription = "Toggle grid or list",
+                                            tint = c.textSecondary,
+                                        )
                                     }
                                 }
-                                IconButton(onClick = viewModel::toggleGrid, modifier = Modifier.size(48.dp)) {
-                                    Icon(
-                                        imageVector = if (state.gridMode) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
-                                        contentDescription = "Toggle grid or list",
-                                        tint = c.textSecondary,
-                                    )
-                                }
                             }
                         }
-                    }
 
-                    // Mode selector chips
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                VisualSearchMode.entries.forEach { m ->
-                                    SearchScopeChip(m.label, state.mode == m, { viewModel.setMode(m) })
-                                }
-                            }
-                            Text(state.mode.explanation, style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
-                        }
-                    }
-
-                    // Honest model availability / fallback notice
-                    if (state.modelNotice != null) {
                         item {
-                            Surface(
-                                shape = OmniTheme.radii.card,
-                                color = c.elevatedSurface,
-                                border = BorderStroke(1.dp, c.divider),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(state.modelNotice!!, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.weight(1f))
-                                    if (state.mode == VisualSearchMode.SIMILAR) {
-                                        TextButton(onClick = onManageModels) { Text("Status", color = c.accent) }
+                                    VisualSearchMode.entries.forEach { m ->
+                                        SearchScopeChip(m.label, state.mode == m, { viewModel.setMode(m) })
                                     }
                                 }
+                                Text(state.mode.explanation, style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
                             }
                         }
-                    }
 
-                    // OCR excerpt when in Text inside mode
-                    if (state.mode == VisualSearchMode.TEXT_INSIDE && !state.extractedText.isNullOrBlank()) {
-                        item {
-                            OmniCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Recognized text in reference", style = MaterialTheme.typography.labelMedium, color = c.accent)
-                                    Text(state.extractedText!!, style = OmniMonoStyle, color = c.textPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-
-                    if (state.loading) {
-                        item { OmniLoadingIndicator("Searching local items…") }
-                    } else if (state.results.isEmpty()) {
-                        item {
-                            OmniEmptyState(
-                                icon = Icons.Outlined.ImageSearch,
-                                title = "No matching items found",
-                                message = "Try switching modes above, or check that Photos access is enabled in Settings.",
-                            )
-                        }
-                    } else if (state.gridMode) {
-                        val rows = state.results.chunked(3)
-                        items(rows.size) { idx ->
-                            val rowItems = rows[idx]
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                rowItems.forEach { res ->
-                                    Column(
-                                        modifier = Modifier.weight(1f).clickable { onOpenItem(res.item.itemId) },
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        if (state.modelNotice != null) {
+                            item {
+                                OmniCard(modifier = Modifier.fillMaxWidth(), containerColor = c.elevatedSurface) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        MediaThumbnail(item = res.item, size = 112.dp, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-                                        Text(res.evidenceLabel, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(state.modelNotice!!, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f))
+                                        if (state.mode == VisualSearchMode.SIMILAR) {
+                                            TextButton(onClick = onManageModels) { Text("Status", color = c.accent) }
+                                        }
                                     }
                                 }
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                    } else {
-                        items(state.results, key = { it.item.itemId }) { res ->
-                            OmniCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenItem(res.item.itemId) }) {
+
+                        if (state.mode == VisualSearchMode.TEXT_INSIDE && !state.extractedText.isNullOrBlank()) {
+                            item {
+                                OmniCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Text read from image", style = MaterialTheme.typography.labelMedium, color = c.accent)
+                                        Text(state.extractedText!!, style = OmniMonoStyle, color = c.textPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.loading) {
+                            item { OmniLoadingIndicator("Comparing images locally…") }
+                        } else if (state.results.isEmpty()) {
+                            item {
+                                OmniEmptyState(
+                                    icon = Icons.Outlined.ImageSearch,
+                                    title = "No matching images yet",
+                                    message = "Try another mode above or make sure Photos access is enabled in Search locations.",
+                                    accentTint = c.typeImage,
+                                )
+                            }
+                        } else if (state.gridMode) {
+                            val rows = state.results.chunked(3)
+                            items(rows.size) { idx ->
+                                val rowItems = rows[idx]
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    rowItems.forEach { res ->
+                                        Column(
+                                            modifier = Modifier.weight(1f).clickable { onOpenItem(res.item.itemId) },
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            MediaThumbnail(item = res.item, size = 112.dp, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                                            Text(res.evidenceLabel, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        } else {
+                            itemsIndexed(state.results, key = { _, it -> it.item.itemId }) { idx, res ->
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(OmniTheme.radii.sm)
+                                        .clickable { onOpenItem(res.item.itemId) }
+                                        .padding(vertical = 10.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    MediaThumbnail(item = res.item, size = 52.dp)
+                                    MediaThumbnail(item = res.item, size = 54.dp)
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(res.item.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(res.detailText ?: res.evidenceLabel, style = MaterialTheme.typography.labelSmall, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(res.evidenceLabel, style = MaterialTheme.typography.labelMedium, color = c.accent)
+                                        Text(res.detailText ?: res.evidenceLabel, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(res.evidenceLabel, style = MaterialTheme.typography.labelSmall, color = c.accent)
                                     }
                                 }
+                                if (idx < state.results.lastIndex) OmniHairlineDivider(startIndent = 72.dp)
                             }
+                        }
                         }
                     }
                 }

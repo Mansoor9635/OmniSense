@@ -78,6 +78,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.graphicsLayer
+import com.omnisense.core.designsystem.OmniMotion
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniSenseTheme
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.FilterOperator
@@ -100,6 +110,7 @@ import com.omnisense.feature.saved.SavedScreen
 import com.omnisense.feature.search.SearchScreen
 import com.omnisense.feature.search.SearchViewModel
 import com.omnisense.feature.settings.IndexHubScreen
+import com.omnisense.feature.settings.SettingsDetailScreen
 import com.omnisense.feature.settings.SettingsScreen
 import com.omnisense.feature.visualsearch.VisualSearchScreen
 import dagger.hilt.android.AndroidEntryPoint
@@ -159,6 +170,7 @@ class MainActivity : FragmentActivity() {
             OmniSenseTheme(
                 themeMode = resolvedPrefs.themeMode,
                 accentPreset = resolvedPrefs.accentPreset,
+                customAccentArgb = resolvedPrefs.customAccentArgb,
                 useDynamicColor = resolvedPrefs.useDynamicColor,
                 reduceMotionPref = resolvedPrefs.reduceMotion,
             ) {
@@ -307,6 +319,7 @@ private fun OmniSenseRoot(
     // Shared SearchViewModel scoped to root so Explore -> Search smart collections hand off seamlessly
     val searchViewModel: SearchViewModel = hiltViewModel()
     var focusSignal by remember { mutableIntStateOf(0) }
+    var searchReselectSignal by remember { mutableIntStateOf(0) }
     var expandedPeekId by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedPeekQuery by rememberSaveable { mutableStateOf("") }
     var sharedVisualUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -361,12 +374,18 @@ private fun OmniSenseRoot(
     }
 
     fun navigateTop(route: String) {
+        if (currentRoute == route) {
+            if (route == "search") searchReselectSignal++
+            return
+        }
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
+
+    val reduceMotion = OmniTheme.reduceMotion
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= 840.dp
@@ -376,34 +395,51 @@ private fun OmniSenseRoot(
             containerColor = c.background,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                if (!isExpanded && isTopLevel && !imeOpen) {
-                    Surface(color = c.primarySurface) {
-                        ColumnLikeDivider(c.divider) {
-                            NavigationBar(
-                                containerColor = c.primarySurface,
-                                tonalElevation = 0.dp,
-                                modifier = Modifier.navigationBarsPadding(),
-                            ) {
-                                TOP_TABS.forEach { tab ->
-                                    val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateTop(tab.route) },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
-                                                contentDescription = tab.label,
-                                            )
-                                        },
-                                        label = { Text(tab.label) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = c.accent,
-                                            selectedTextColor = c.accent,
-                                            indicatorColor = c.secondarySurface,
-                                            unselectedIconColor = c.textTertiary,
-                                            unselectedTextColor = c.textTertiary,
-                                        ),
-                                    )
+                if (!isExpanded) {
+                    AnimatedVisibility(
+                        visible = isTopLevel && !imeOpen,
+                        enter = fadeIn(tween(if (reduceMotion) 0 else OmniMotion.Duration.Quick)) +
+                            slideInVertically(tween(if (reduceMotion) 0 else OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel)) { it / 2 },
+                        exit = fadeOut(tween(if (reduceMotion) 0 else OmniMotion.Duration.Micro)) +
+                            slideOutVertically(tween(if (reduceMotion) 0 else OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)) { it / 2 },
+                    ) {
+                        Surface(color = c.primarySurface) {
+                            ColumnLikeDivider(c.divider) {
+                                NavigationBar(
+                                    containerColor = c.primarySurface,
+                                    tonalElevation = 0.dp,
+                                    modifier = Modifier.navigationBarsPadding(),
+                                ) {
+                                    TOP_TABS.forEach { tab ->
+                                        val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+                                        val iconScale by animateFloatAsState(
+                                            targetValue = if (selected && !reduceMotion) 1.07f else 1f,
+                                            animationSpec = if (reduceMotion) tween(0) else OmniSpring.snap(),
+                                            label = "nav_icon_scale",
+                                        )
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { navigateTop(tab.route) },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
+                                                    contentDescription = tab.label,
+                                                    modifier = Modifier.graphicsLayer {
+                                                        scaleX = iconScale
+                                                        scaleY = iconScale
+                                                    },
+                                                )
+                                            },
+                                            label = { Text(tab.label) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = if (c.isDark) c.accentHighlight else c.accent,
+                                                selectedTextColor = if (c.isDark) c.accentHighlight else c.accent,
+                                                indicatorColor = c.accentContainer,
+                                                unselectedIconColor = c.textTertiary,
+                                                unselectedTextColor = c.textTertiary,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -425,6 +461,11 @@ private fun OmniSenseRoot(
                     ) {
                         TOP_TABS.forEach { tab ->
                             val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected && !reduceMotion) 1.07f else 1f,
+                                animationSpec = if (reduceMotion) tween(0) else OmniSpring.snap(),
+                                label = "rail_icon_scale",
+                            )
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateTop(tab.route) },
@@ -432,13 +473,17 @@ private fun OmniSenseRoot(
                                     Icon(
                                         imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
                                         contentDescription = tab.label,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        },
                                     )
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = c.accent,
-                                    selectedTextColor = c.accent,
-                                    indicatorColor = c.secondarySurface,
+                                    selectedIconColor = if (c.isDark) c.accentHighlight else c.accent,
+                                    selectedTextColor = if (c.isDark) c.accentHighlight else c.accent,
+                                    indicatorColor = c.accentContainer,
                                     unselectedIconColor = c.textTertiary,
                                     unselectedTextColor = c.textTertiary,
                                 ),
@@ -452,6 +497,10 @@ private fun OmniSenseRoot(
                     NavHost(
                         navController = navController,
                         startDestination = startDest,
+                        enterTransition = { NavigationTransitions.enter(this, reduceMotion) },
+                        exitTransition = { NavigationTransitions.exit(this, reduceMotion) },
+                        popEnterTransition = { NavigationTransitions.popEnter(this, reduceMotion) },
+                        popExitTransition = { NavigationTransitions.popExit(this, reduceMotion) },
                     ) {
                         composable("onboarding") {
                             OnboardingScreen(
@@ -475,6 +524,7 @@ private fun OmniSenseRoot(
                                         },
                                         onOpenModelsManager = { navController.navigate("model_packs") },
                                         focusSignal = focusSignal,
+                                        reselectSignal = searchReselectSignal,
                                         modifier = Modifier.width(420.dp),
                                     )
                                     VerticalDivider(color = c.divider)
@@ -514,6 +564,7 @@ private fun OmniSenseRoot(
                                     },
                                     onOpenModelsManager = { navController.navigate("model_packs") },
                                     focusSignal = focusSignal,
+                                    reselectSignal = searchReselectSignal,
                                 )
                             }
                         }
@@ -592,10 +643,24 @@ private fun OmniSenseRoot(
                             )
                         }
                         composable("saved") {
-                            SavedScreen(onOpenItem = { id -> openPeek(id, "", isExpanded = false) })
+                            SavedScreen(
+                                onOpenItem = { id -> openPeek(id, "", isExpanded = false) },
+                                onExploreClick = { navigateTop("explore") },
+                            )
                         }
                         composable("settings") {
-                            SettingsScreen(onOpenIndexHub = { navController.navigate("index_hub") })
+                            SettingsScreen(
+                                onOpenIndexHub = { navController.navigate("index_hub") },
+                                onOpenSection = { sec -> navController.navigate("settings/$sec") },
+                                onOpenIntelligence = { navController.navigate("model_packs") },
+                            )
+                        }
+                        composable("settings/{section}") { entry ->
+                            val section = entry.arguments?.getString("section").orEmpty()
+                            SettingsDetailScreen(
+                                section = section,
+                                onBack = { navController.popBackStack() },
+                            )
                         }
                         composable("index_hub") {
                             IndexHubScreen(

@@ -1,6 +1,15 @@
 package com.omnisense.feature.indexing
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,24 +19,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,16 +45,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.omnisense.core.common.OmniFormatters
 import com.omnisense.core.designsystem.OmniMonoStyle
+import com.omnisense.core.designsystem.OmniMotion
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.CentralModelRegistry
 import com.omnisense.core.domain.DeviceCapabilitySnapshot
-import com.omnisense.core.domain.DeviceCompatibilityEvaluator
 import com.omnisense.core.domain.ModelLifecycleState
 import com.omnisense.core.domain.ModelManagerEntry
 import com.omnisense.core.domain.ModelManagerRepository
 import com.omnisense.core.domain.SmartIndexProgress
 import com.omnisense.core.ui.OmniCard
+import com.omnisense.core.ui.OmniCategoryBadge
+import com.omnisense.core.ui.OmniExpandChevron
+import com.omnisense.core.ui.OmniGroupedSurface
+import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniSecondaryButton
+import com.omnisense.core.ui.OmniTopBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +89,10 @@ class ModelPacksViewModel @Inject constructor(
     fun rebuildSmartIndex() = repo.ensureBuiltInModelsAndIndex(forceRescan = true)
 }
 
+/**
+ * Consumer-facing "On-device intelligence" screen.
+ * Keeps runtime, model names, licenses, and hardware details tucked behind "Advanced information".
+ */
 @Composable
 fun ModelPacksScreen(
     onBack: () -> Unit,
@@ -92,189 +103,207 @@ fun ModelPacksScreen(
     val caps by viewModel.capabilities.collectAsStateWithLifecycle()
     val progress by viewModel.smartProgress.collectAsStateWithLifecycle()
     val c = OmniTheme.colors
-    var showDiagnostics by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
 
-    val tier = caps?.let { DeviceCompatibilityEvaluator.classifyTier(it) }
-    val totalBundledBytes = CentralModelRegistry.ALL.sumOf { it.bundledSizeBytes }
+    val allReady = entries.isNotEmpty() && entries.all { it.state == ModelLifecycleState.Ready }
+    val headlineState = when {
+        progress.isPreparingEngine -> "Preparing on-device intelligence…"
+        progress.isPhotoIndexing || progress.isTextIndexing -> "Learning your content…"
+        allReady -> "Ready on this device"
+        entries.any { it.state == ModelLifecycleState.InitializationFailed } -> "Needs attention"
+        else -> "Getting ready…"
+    }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = c.background,
-        topBar = {
-            Surface(color = c.primarySurface) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
-                        }
-                        Text("Built-in AI engine", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    }
-                    HorizontalDivider(color = c.divider)
-                }
-            }
-        },
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    OmniCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(modifier = modifier.fillMaxSize(), color = c.background) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OmniTopBar(
+                title = "On-device intelligence",
+                subtitle = "Built into OmniSense · works offline",
+                onBack = onBack,
+            )
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    // Single calm readiness hero
+                    item {
+                        OmniCard(modifier = Modifier.fillMaxWidth(), containerColor = c.elevatedSurface) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(Icons.Outlined.Lock, contentDescription = null, tint = c.success, modifier = Modifier.size(18.dp))
+                                val reduceMotion = OmniTheme.reduceMotion
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    AnimatedContent(
+                                        targetState = allReady && !progress.isRunning,
+                                        transitionSpec = {
+                                            if (reduceMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                            else (fadeIn(tween(OmniMotion.Duration.Quick)) + scaleIn(initialScale = 0.78f, animationSpec = OmniSpring.emphasis())) togetherWith
+                                                fadeOut(tween(OmniMotion.Duration.Micro))
+                                        },
+                                        label = "intel_ready_icon",
+                                    ) { done ->
+                                        Icon(
+                                            if (done) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
+                                            contentDescription = null,
+                                            tint = if (done) c.success else c.accent,
+                                        )
+                                    }
+                                    AnimatedContent(
+                                        targetState = headlineState,
+                                        transitionSpec = {
+                                            if (reduceMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                            else fadeIn(tween(OmniMotion.Duration.Quick)) togetherWith fadeOut(tween(OmniMotion.Duration.Micro))
+                                        },
+                                        label = "intel_headline",
+                                    ) { label ->
+                                        Text(label, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+                                    }
+                                }
                                 Text(
-                                    "Everything is built in & offline",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = c.textPrimary,
+                                    "Your photos, screenshots, and documents are understood privately on your phone. Nothing downloads separately and nothing leaves your device.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textSecondary,
                                 )
-                            }
-                            Text(
-                                "All AI models are preloaded inside OmniSense. No separate downloads, no accounts, and zero internet permission.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.textSecondary,
-                            )
-                            Text(
-                                buildString {
-                                    append("Built-in engine: ${OmniFormatters.formatBytes(totalBundledBytes)}")
-                                    tier?.let { append(" · ${it.displayLabel}") }
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = c.textTertiary,
-                            )
-                            if (progress.isPreparingEngine) {
-                                Text("Preparing built-in search engine for first use…", style = MaterialTheme.typography.labelSmall, color = c.accent)
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = c.accent, trackColor = c.divider)
+                                if (progress.isPreparingEngine) {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = c.accent, trackColor = c.divider)
+                                }
                             }
                         }
                     }
-                }
 
-                items(entries, key = { it.descriptor.id }) { entry ->
-                    val spec = entry.descriptor
-                    val isSiglip = spec.id == CentralModelRegistry.SIGLIP_BASE_P16_224.id
-                    val isReady = entry.state == ModelLifecycleState.Ready
-                    val isIndexing = if (isSiglip) progress.isPhotoIndexing else progress.isTextIndexing
-                    val doneCount = if (isSiglip) progress.photosIndexed else progress.textsIndexed
-                    val totalCount = if (isSiglip) progress.photosTotal else progress.textsTotal
-
-                    OmniCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = when (entry.state) {
-                                        ModelLifecycleState.Ready -> Icons.Outlined.CheckCircle
-                                        ModelLifecycleState.InitializationFailed -> Icons.Outlined.ErrorOutline
-                                        else -> Icons.Outlined.HourglassTop
-                                    },
-                                    contentDescription = null,
-                                    tint = when (entry.state) {
-                                        ModelLifecycleState.Ready -> c.success
-                                        ModelLifecycleState.InitializationFailed -> c.error
-                                        else -> c.accent
-                                    },
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(spec.displayName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                    Text(
-                                        "${OmniFormatters.formatBytes(spec.bundledSizeBytes)} built in · ${spec.licenseIdentifier}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = c.textTertiary,
-                                    )
-                                }
-                            }
-
-                            Text(spec.shortDescription, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-
-                            if (isReady) {
-                                if (isIndexing) {
-                                    val label = if (isSiglip) {
-                                        "Indexing photos · $doneCount / $totalCount"
-                                    } else {
-                                        "Indexing documents & OCR · $doneCount / $totalCount"
-                                    }
-                                    Text(label, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = c.textPrimary)
-                                    LinearProgressIndicator(
-                                        progress = { if (totalCount > 0) (doneCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        color = c.accent,
-                                        trackColor = c.divider,
-                                    )
+                    // Human-friendly capability rows (grouped, zero tech jargon)
+                    item {
+                        OmniGroupedSurface {
+                            entries.forEachIndexed { idx, entry ->
+                                val isSiglip = entry.descriptor.id == CentralModelRegistry.SIGLIP_BASE_P16_224.id
+                                val isIndexing = if (isSiglip) progress.isPhotoIndexing else progress.isTextIndexing
+                                val done = if (isSiglip) progress.photosIndexed else progress.textsIndexed
+                                val total = if (isSiglip) progress.photosTotal else progress.textsTotal
+                                val icon = if (isSiglip) Icons.Outlined.ImageSearch else Icons.Outlined.Description
+                                val tint = if (isSiglip) c.typeImage else c.typeDoc
+                                val title = if (isSiglip) "Find photos by description" else "Search inside documents"
+                                val desc = if (isSiglip) {
+                                    "Search images using everyday words instead of filenames."
                                 } else {
-                                    val noun = if (isSiglip) "photos" else "documents & notes"
-                                    val statusText = if (totalCount > 0) {
-                                        "Ready offline · $doneCount / $totalCount $noun indexed"
-                                    } else {
-                                        "Ready offline · auto-indexes as you add $noun"
-                                    }
-                                    Text(statusText, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = c.success)
+                                    "Find PDFs, notes, and screenshots by meaning even when exact words differ."
                                 }
-                            } else if (entry.error != null) {
-                                Text(entry.error!!.message, style = MaterialTheme.typography.labelSmall, color = c.error)
-                            } else {
-                                Text("Preparing built-in engine…", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        OmniCategoryBadge(icon = icon, tint = tint, size = 42.dp, iconSize = 21.dp)
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                            Text(desc, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                        }
+                                    }
+                                    when {
+                                        entry.error != null -> Text(entry.error!!.message, style = MaterialTheme.typography.labelSmall, color = c.error)
+                                        isIndexing -> {
+                                            val noun = if (isSiglip) "photos" else "items"
+                                            val targetProg = if (total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                            val smoothProg by animateFloatAsState(
+                                                targetValue = targetProg,
+                                                animationSpec = if (OmniTheme.reduceMotion) tween(0) else OmniSpring.soft(),
+                                                label = "cap_progress",
+                                            )
+                                            Text(
+                                                "Reading $noun · $done of $total",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                color = c.textPrimary,
+                                            )
+                                            LinearProgressIndicator(
+                                                progress = { smoothProg },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = tint,
+                                                trackColor = c.divider,
+                                            )
+                                        }
+                                        entry.state == ModelLifecycleState.Ready -> {
+                                            val noun = if (isSiglip) "photos" else "documents & notes"
+                                            val status = if (total > 0) "Ready · $done of $total $noun analyzed" else "Ready offline"
+                                            Text(status, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = c.success)
+                                        }
+                                        else -> Text("Preparing…", style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
+                                    }
+                                }
+                                if (idx < entries.lastIndex) OmniHairlineDivider(startIndent = 72.dp)
                             }
                         }
                     }
-                }
 
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        OmniSecondaryButton(
-                            text = if (progress.isRunning) "Indexing…" else "Index new items",
-                            onClick = { if (!progress.isRunning) viewModel.refreshSmartIndex() },
-                            modifier = Modifier.weight(1f),
-                        )
-                        OmniSecondaryButton(
-                            text = "Rebuild index",
-                            onClick = viewModel::rebuildSmartIndex,
-                            modifier = Modifier.weight(1f),
-                        )
+                    // Simple refresh actions
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            OmniSecondaryButton(
+                                text = if (progress.isRunning) "Updating…" else "Check new items",
+                                enabled = !progress.isRunning,
+                                onClick = viewModel::refreshSmartIndex,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OmniSecondaryButton(
+                                text = "Refresh search data",
+                                onClick = viewModel::rebuildSmartIndex,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
-                }
 
-                item {
-                    OmniCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable { showDiagnostics = !showDiagnostics }.padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("Diagnostics & licenses", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-                                Icon(
-                                    imageVector = if (showDiagnostics) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                    contentDescription = if (showDiagnostics) "Collapse diagnostics" else "Expand diagnostics",
-                                    tint = c.textTertiary,
-                                )
-                            }
-                            AnimatedVisibility(visible = showDiagnostics) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    caps?.let {
+                    // Technical details tucked calmly behind Advanced information
+                    item {
+                        OmniGroupedSurface {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable { showAdvanced = !showAdvanced }.padding(vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Advanced information", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+                                    OmniExpandChevron(
+                                        expanded = showAdvanced,
+                                        contentDescription = if (showAdvanced) "Hide advanced information" else "Show advanced information",
+                                        tint = c.textTertiary,
+                                    )
+                                }
+                                AnimatedVisibility(
+                                    visible = showAdvanced,
+                                    enter = fadeIn(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Quick)) +
+                                        expandVertically(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel)),
+                                    exit = fadeOut(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Micro)) +
+                                        shrinkVertically(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)),
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        val totalBundled = CentralModelRegistry.ALL.sumOf { it.bundledSizeBytes }
                                         Text(
-                                            "ABI: ${it.primaryAbi} · RAM: ${OmniFormatters.formatBytes(it.totalRamBytes)} (${OmniFormatters.formatBytes(it.availableRamBytes)} free) · API ${it.sdkInt}",
+                                            "Built-in engine footprint: ${OmniFormatters.formatBytes(totalBundled)} (ONNX Runtime Android, MIT)",
                                             style = OmniMonoStyle,
                                             color = c.textTertiary,
                                         )
-                                    }
-                                    CentralModelRegistry.ALL.forEach { spec ->
-                                        Text(
-                                            "${spec.sourceModelName} · ${spec.embeddingDim}-dim INT8 · ${spec.licenseIdentifier}",
-                                            style = OmniMonoStyle,
-                                            color = c.textTertiary,
-                                        )
+                                        caps?.let {
+                                            Text(
+                                                "ABI: ${it.primaryAbi} · RAM: ${OmniFormatters.formatBytes(it.totalRamBytes)} (${OmniFormatters.formatBytes(it.availableRamBytes)} free) · API ${it.sdkInt}",
+                                                style = OmniMonoStyle,
+                                                color = c.textTertiary,
+                                            )
+                                        }
+                                        CentralModelRegistry.ALL.forEach { spec ->
+                                            Text(
+                                                "${spec.sourceModelName} · v${spec.version} · ${spec.embeddingDim}-dim INT8 · ${spec.licenseIdentifier}",
+                                                style = OmniMonoStyle,
+                                                color = c.textTertiary,
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -7,9 +7,12 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,15 +48,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.omnisense.core.designsystem.OmniHaptics
 import com.omnisense.core.designsystem.OmniMotion
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.AccessState
@@ -62,6 +68,9 @@ import com.omnisense.core.domain.SettingsRepository
 import com.omnisense.core.permissions.MediaPermissionSnapshot
 import com.omnisense.core.permissions.PermissionChecker
 import com.omnisense.core.ui.OmniCard
+import com.omnisense.core.ui.OmniCategoryBadge
+import com.omnisense.core.ui.OmniGroupedSurface
+import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniPrimaryButton
 import com.omnisense.core.ui.OmniSecondaryButton
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -89,9 +98,7 @@ class OnboardingViewModel @Inject constructor(
     private val _state = MutableStateFlow(OnboardingUiState())
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
 
-    init {
-        refreshPermissions()
-    }
+    init { refreshPermissions() }
 
     fun refreshPermissions() {
         val snap = permissionChecker.snapshot()
@@ -104,8 +111,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun onFolderSelected(context: Context, uri: Uri) {
         runCatching {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(uri, flags)
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull().orEmpty()
         val label = docId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Selected folder" }
@@ -142,50 +148,52 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val c = OmniTheme.colors
 
     val photosLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        OmniHaptics.confirm(haptic)
         viewModel.refreshPermissions()
     }
     val videosLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        OmniHaptics.confirm(haptic)
         viewModel.refreshPermissions()
     }
     val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        OmniHaptics.confirm(haptic)
         viewModel.refreshPermissions()
     }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) viewModel.onFolderSelected(context, uri)
+        if (uri != null) {
+            OmniHaptics.confirm(haptic)
+            viewModel.onFolderSelected(context, uri)
+        }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = c.background,
-    ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = c.background) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Subtle 3-step indicator
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 repeat(3) { idx ->
+                    val segColor by animateColorAsState(
+                        targetValue = if (idx <= state.step) c.accent else c.divider,
+                        animationSpec = tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Quick),
+                        label = "onboard_step_bar",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(3.dp)
-                            .background(
-                                color = if (idx <= state.step) c.accent else c.divider,
-                                shape = OmniTheme.radii.sm,
-                            ),
+                            .background(segColor, OmniTheme.radii.xs),
                     )
                 }
             }
@@ -193,12 +201,18 @@ fun OnboardingScreen(
             val reduceMotion = OmniTheme.reduceMotion
             AnimatedContent(
                 targetState = state.step,
-                modifier = Modifier
-                    .weight(1f)
-                    .widthIn(max = 520.dp),
+                modifier = Modifier.weight(1f).widthIn(max = 520.dp),
                 transitionSpec = {
-                    val dur = if (reduceMotion) 0 else OmniMotion.CONTENT_MS
-                    fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        val forward = targetState > initialState
+                        val dir = if (forward) 1 else -1
+                        (fadeIn(tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel)) +
+                            slideInHorizontally(tween(OmniMotion.Duration.Expressive, easing = OmniMotion.emphasizedDecel)) { (it * 0.12f * dir).toInt() }) togetherWith
+                            (fadeOut(tween(OmniMotion.Duration.Micro, easing = OmniMotion.emphasizedAccel)) +
+                                slideOutHorizontally(tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)) { -(it * 0.08f * dir).toInt() })
+                    }
                 },
                 label = "onboarding_step",
             ) { step ->
@@ -212,32 +226,22 @@ fun OnboardingScreen(
                         onRequestAudio = { audioLauncher.launch(viewModel.audioPermissions()) },
                         onPickFolder = { folderLauncher.launch(null) },
                     )
-                    else -> OnboardingReadyStep(
-                        snapshot = state.permissions,
-                        folderCount = state.folderCount,
-                    )
+                    else -> OnboardingReadyStep(snapshot = state.permissions, folderCount = state.folderCount)
                 }
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(top = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 when (state.step) {
                     0 -> Spacer(Modifier.size(1.dp))
-                    1 -> TextButton(onClick = viewModel::nextStep) {
-                        Text("Skip for now", color = c.textSecondary)
-                    }
-                    else -> TextButton(onClick = viewModel::prevStep) {
-                        Text("Back", color = c.textSecondary)
-                    }
+                    1 -> TextButton(onClick = viewModel::nextStep) { Text("Skip for now", color = c.textSecondary) }
+                    else -> TextButton(onClick = viewModel::prevStep) { Text("Back", color = c.textSecondary) }
                 }
                 when (state.step) {
-                    0 -> OmniPrimaryButton(text = "Continue", onClick = viewModel::nextStep, modifier = Modifier.fillMaxWidth())
+                    0 -> OmniPrimaryButton(text = "Get started", onClick = viewModel::nextStep, modifier = Modifier.fillMaxWidth())
                     1 -> OmniPrimaryButton(text = "Continue", onClick = viewModel::nextStep)
                     else -> OmniPrimaryButton(
                         text = if (state.completing) "Opening…" else "Start searching",
@@ -254,50 +258,47 @@ fun OnboardingScreen(
 private fun OnboardingValueStep() {
     val c = OmniTheme.colors
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start,
     ) {
-        // Minimal restrained optical-lens mark (no gradients, no sparkles)
-        Canvas(modifier = Modifier.size(72.dp)) {
+        Canvas(modifier = Modifier.size(84.dp)) {
             val center = Offset(size.width * 0.44f, size.height * 0.44f)
-            drawCircle(color = c.divider, radius = size.minDimension * 0.38f, center = center, style = Stroke(2.dp.toPx()))
-            drawCircle(color = c.accent, radius = size.minDimension * 0.25f, center = center, style = Stroke(2.5.dp.toPx()))
-            drawCircle(color = c.accent, radius = size.minDimension * 0.08f, center = center)
+            drawCircle(color = c.accentContainer, radius = size.minDimension * 0.42f, center = center)
+            drawCircle(color = c.accent.copy(alpha = 0.55f), radius = size.minDimension * 0.30f, center = center, style = Stroke(2.dp.toPx()))
+            drawCircle(color = c.accent, radius = size.minDimension * 0.11f, center = center)
             drawLine(
-                color = c.textSecondary,
-                start = Offset(size.width * 0.70f, size.height * 0.70f),
-                end = Offset(size.width * 0.90f, size.height * 0.90f),
+                color = c.accent,
+                start = Offset(size.width * 0.68f, size.height * 0.68f),
+                end = Offset(size.width * 0.88f, size.height * 0.88f),
                 strokeWidth = 3.dp.toPx(),
                 cap = StrokeCap.Round,
             )
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(32.dp))
         Text(
-            text = "Everything you need, already on your device.",
-            style = MaterialTheme.typography.displaySmall,
+            text = "Everything you need,\nalready on your device.",
+            style = MaterialTheme.typography.displayLarge,
             color = c.textPrimary,
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Find files, photos, documents and text without sending your data anywhere.",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "Find photos by describing them, screenshots by text, and PDFs by meaning — privately and completely offline.",
+            style = MaterialTheme.typography.bodyLarge,
             color = c.textSecondary,
         )
-        Spacer(Modifier.height(28.dp))
-        OmniCard(modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(32.dp))
+        OmniCard(modifier = Modifier.fillMaxWidth(), containerColor = c.elevatedSurface) {
             Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, tint = c.success, modifier = Modifier.size(20.dp))
+                OmniCategoryBadge(icon = Icons.Outlined.Lock, tint = c.success, size = 40.dp, iconSize = 20.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Offline by design", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Text("Private by design", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                     Text(
-                        "No internet permission in core search. No account, no ads, no tracking.",
+                        "Built-in AI with zero downloads, zero internet permission, no account, and no tracking.",
                         style = MaterialTheme.typography.bodySmall,
                         color = c.textSecondary,
                     )
@@ -318,72 +319,76 @@ private fun OnboardingSourcesStep(
 ) {
     val c = OmniTheme.colors
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 20.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Choose what OmniSense can search", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+        Text("Choose your locations", style = MaterialTheme.typography.headlineLarge, color = c.textPrimary)
         Text(
-            "All sources are optional and processed locally. You can change or remove access anytime in Settings.",
+            "Every location is optional and stays strictly on this phone. Change access anytime in Settings.",
             style = MaterialTheme.typography.bodyMedium,
             color = c.textSecondary,
         )
-        Spacer(Modifier.height(6.dp))
-
-        SourceChoiceCard(
-            icon = Icons.Outlined.Image,
-            title = "Photos & screenshots",
-            description = "Find screenshots by text inside them, receipts, and QR codes.",
-            statusText = accessLabel(snapshot?.photos ?: AccessState.DENIED),
-            isGranted = snapshot?.photos != AccessState.DENIED,
-            actionLabel = when (snapshot?.photos) {
-                AccessState.GRANTED -> "Allowed"
-                AccessState.PARTIAL -> "Add more"
-                else -> "Allow"
-            },
-            onClick = onRequestPhotos,
-        )
-        SourceChoiceCard(
-            icon = Icons.Outlined.FolderOpen,
-            title = "Document folders",
-            description = "Pick folders like Downloads or Notes to search PDFs, code, docs and ZIPs.",
-            statusText = if (folderCount > 0) "$folderCount folder(s) selected" else "None selected",
-            isGranted = folderCount > 0,
-            actionLabel = if (folderCount > 0) "Add another" else "Choose folder",
-            onClick = onPickFolder,
-        )
-        SourceChoiceCard(
-            icon = Icons.Outlined.VideoFile,
-            title = "Videos",
-            description = "Search video filenames, dates and metadata locally.",
-            statusText = accessLabel(snapshot?.videos ?: AccessState.DENIED),
-            isGranted = snapshot?.videos != AccessState.DENIED,
-            actionLabel = if (snapshot?.videos == AccessState.GRANTED) "Allowed" else "Allow",
-            onClick = onRequestVideos,
-        )
-        SourceChoiceCard(
-            icon = Icons.Outlined.AudioFile,
-            title = "Audio recordings",
-            description = "Search voice memos and audio files by name and metadata.",
-            statusText = accessLabel(snapshot?.audio ?: AccessState.DENIED),
-            isGranted = snapshot?.audio != AccessState.DENIED,
-            actionLabel = if (snapshot?.audio == AccessState.GRANTED) "Allowed" else "Allow",
-            onClick = onRequestAudio,
-        )
+        OmniGroupedSurface {
+            SourceChoiceRow(
+                icon = Icons.Outlined.Image,
+                tint = c.typeImage,
+                title = "Photos & screenshots",
+                description = "Visual descriptions, receipts, text & QR codes",
+                statusText = accessLabel(snapshot?.photos ?: AccessState.DENIED),
+                isGranted = snapshot?.photos != AccessState.DENIED,
+                actionLabel = when (snapshot?.photos) {
+                    AccessState.GRANTED -> "Allowed"
+                    AccessState.PARTIAL -> "Add more"
+                    else -> "Allow"
+                },
+                onClick = onRequestPhotos,
+            )
+            OmniHairlineDivider(startIndent = 68.dp)
+            SourceChoiceRow(
+                icon = Icons.Outlined.FolderOpen,
+                tint = c.typeDoc,
+                title = "Document folders",
+                description = "PDFs, notes, code, office files & archives",
+                statusText = if (folderCount > 0) "$folderCount selected" else "Not enabled",
+                isGranted = folderCount > 0,
+                actionLabel = if (folderCount > 0) "Add" else "Choose",
+                onClick = onPickFolder,
+            )
+            OmniHairlineDivider(startIndent = 68.dp)
+            SourceChoiceRow(
+                icon = Icons.Outlined.VideoFile,
+                tint = c.typeVideo,
+                title = "Videos",
+                description = "Names, dates & metadata",
+                statusText = accessLabel(snapshot?.videos ?: AccessState.DENIED),
+                isGranted = snapshot?.videos != AccessState.DENIED,
+                actionLabel = if (snapshot?.videos == AccessState.GRANTED) "Allowed" else "Allow",
+                onClick = onRequestVideos,
+            )
+            OmniHairlineDivider(startIndent = 68.dp)
+            SourceChoiceRow(
+                icon = Icons.Outlined.AudioFile,
+                tint = c.typeAudio,
+                title = "Audio recordings",
+                description = "Voice notes & audio metadata",
+                statusText = accessLabel(snapshot?.audio ?: AccessState.DENIED),
+                isGranted = snapshot?.audio != AccessState.DENIED,
+                actionLabel = if (snapshot?.audio == AccessState.GRANTED) "Allowed" else "Allow",
+                onClick = onRequestAudio,
+            )
+        }
         Text(
-            "Apps and Android settings shortcuts work immediately without extra permissions.",
+            "Apps and Android settings shortcuts are ready immediately with no extra permission.",
             style = MaterialTheme.typography.labelSmall,
             color = c.textTertiary,
-            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
 
 @Composable
-private fun SourceChoiceCard(
+private fun SourceChoiceRow(
     icon: ImageVector,
+    tint: Color,
     title: String,
     description: String,
     statusText: String,
@@ -392,39 +397,18 @@ private fun SourceChoiceCard(
     onClick: () -> Unit,
 ) {
     val c = OmniTheme.colors
-    OmniCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(icon, contentDescription = null, tint = if (isGranted) c.accent else c.textSecondary, modifier = Modifier.size(22.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text(description, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isGranted) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                        statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isGranted) c.success else c.textTertiary,
-                    )
-                }
-                OmniSecondaryButton(text = actionLabel, onClick = onClick)
-            }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OmniCategoryBadge(icon = icon, tint = tint, size = 40.dp, iconSize = 20.dp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text(statusText, style = MaterialTheme.typography.labelSmall, color = if (isGranted) c.success else c.textTertiary)
         }
+        OmniSecondaryButton(text = actionLabel, onClick = onClick)
     }
 }
 
@@ -435,30 +419,28 @@ private fun OnboardingReadyStep(
 ) {
     val c = OmniTheme.colors
     val sources = buildList {
-        add("Installed apps & Android settings shortcuts")
-        if (snapshot?.photos == AccessState.GRANTED) add("Photos & screenshots (full access)")
-        if (snapshot?.photos == AccessState.PARTIAL) add("Photos & screenshots (selected items only)")
+        add("Apps & Android settings shortcuts")
+        if (snapshot?.photos == AccessState.GRANTED) add("Photos & screenshots")
+        if (snapshot?.photos == AccessState.PARTIAL) add("Selected photos & screenshots")
         if (snapshot?.videos != AccessState.DENIED && snapshot != null) add("Videos")
         if (snapshot?.audio == AccessState.GRANTED) add("Audio recordings")
         if (folderCount > 0) add("$folderCount selected document folder(s)")
     }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Ready to search", style = MaterialTheme.typography.headlineLarge, color = c.textPrimary)
+        Text("You're ready.", style = MaterialTheme.typography.displayLarge, color = c.textPrimary)
         Spacer(Modifier.height(10.dp))
         Text(
-            "You can start searching right away. Text inside recent documents and screenshots becomes searchable as local indexing runs.",
-            style = MaterialTheme.typography.bodyMedium,
+            "Start searching right away. Photo understanding and document reading run quietly in the background.",
+            style = MaterialTheme.typography.bodyLarge,
             color = c.textSecondary,
         )
-        Spacer(Modifier.height(20.dp))
-        OmniCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Available now", style = MaterialTheme.typography.labelMedium, color = c.textTertiary)
+        Spacer(Modifier.height(24.dp))
+        OmniGroupedSurface {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Included now", style = MaterialTheme.typography.labelMedium, color = c.textTertiary)
                 sources.forEach { label ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.success, modifier = Modifier.size(18.dp))

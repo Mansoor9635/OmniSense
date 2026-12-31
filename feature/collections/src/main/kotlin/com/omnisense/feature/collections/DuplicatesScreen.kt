@@ -7,10 +7,15 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,15 +30,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -63,6 +67,9 @@ import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.omnisense.core.common.OmniFormatters
+import com.omnisense.core.designsystem.OmniHaptics
+import com.omnisense.core.designsystem.OmniMotion
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.DuplicateClass
 import com.omnisense.core.domain.DuplicateGroup
@@ -70,8 +77,10 @@ import com.omnisense.core.domain.DuplicatesRepository
 import com.omnisense.core.domain.IndexedItem
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
+import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniLoadingIndicator
-import com.omnisense.core.ui.OmniSecondaryButton
+import com.omnisense.core.ui.OmniPrimaryButton
+import com.omnisense.core.ui.OmniTopBar
 import com.omnisense.core.ui.SearchScopeChip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,6 +129,7 @@ fun DuplicatesScreen(
     val selectedIds = remember { mutableStateListOf<String>() }
     val c = OmniTheme.colors
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
@@ -143,31 +153,29 @@ fun DuplicatesScreen(
         containerColor = c.background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Surface(color = c.primarySurface) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
-                        }
-                        Text("Duplicates & cleanup", style = MaterialTheme.typography.titleMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
-                        IconButton(onClick = viewModel::runScan, enabled = !scanning, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "Run duplicate scan", tint = if (scanning) c.textTertiary else c.accent)
-                        }
+            OmniTopBar(
+                title = "Duplicates & cleanup",
+                onBack = onBack,
+                trailingContent = {
+                    IconButton(onClick = viewModel::runScan, enabled = !scanning, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Scan for duplicates", tint = if (scanning) c.textTertiary else c.accent)
                     }
-                    HorizontalDivider(color = c.divider)
-                }
-            }
+                },
+            )
         },
         bottomBar = {
-            if (selectedItems.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = selectedItems.isNotEmpty(),
+                enter = fadeIn(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Quick)) +
+                    slideInVertically(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel)) { it },
+                exit = fadeOut(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Micro)) +
+                    slideOutVertically(tween(if (OmniTheme.reduceMotion) 0 else OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)) { it },
+            ) {
                 Surface(color = c.elevatedSurface) {
                     Column {
-                        HorizontalDivider(color = c.divider)
+                        OmniHairlineDivider()
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -183,7 +191,7 @@ fun DuplicatesScreen(
                                     color = c.textSecondary,
                                 )
                             }
-                            OmniSecondaryButton(
+                            OmniPrimaryButton(
                                 text = "Move to trash",
                                 onClick = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -211,13 +219,8 @@ fun DuplicatesScreen(
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .padding(horizontal = 16.dp),
-            ) {
-                Spacer(Modifier.height(12.dp))
+            Column(modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).padding(horizontal = 20.dp)) {
+                Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -227,42 +230,49 @@ fun DuplicatesScreen(
                         SearchScopeChip(
                             label = "${cls.label.substringBefore(' ')} ($count)",
                             isSelected = activeClass == cls,
-                            onClick = {
-                                activeClass = cls
-                                selectedIds.clear()
-                            },
+                            onClick = { activeClass = cls; selectedIds.clear() },
                         )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(activeClass.explanation, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
-                if (scanning) {
-                    OmniLoadingIndicator("Checking full SHA-256 & perceptual hashes…", modifier = Modifier.padding(bottom = 12.dp))
+                AnimatedVisibility(visible = scanning) {
+                    OmniLoadingIndicator("Comparing file fingerprints and visual hashes…", modifier = Modifier.padding(bottom = 12.dp))
                 }
 
                 if (filtered.isEmpty()) {
-                    OmniEmptyState(
-                        icon = Icons.Outlined.FileCopy,
-                        title = "No ${activeClass.label.lowercase()} found",
-                        message = "Tap Scan to verify file fingerprints and perceptual hashes on accessible sources.",
-                        actionLabel = "Scan now",
-                        onAction = viewModel::runScan,
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        OmniEmptyState(
+                            icon = Icons.Outlined.FileCopy,
+                            title = "No ${activeClass.label.lowercase()} yet",
+                            message = "Run a scan to verify exact fingerprints and similar layouts across your accessible locations.",
+                            accentTint = c.typeArchive,
+                            actionLabel = "Scan now",
+                            onAction = viewModel::runScan,
+                            usePrimaryAction = true,
+                        )
+                    }
                 } else {
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         items(filtered, key = { it.groupId }) { group ->
                             DuplicateGroupCard(
                                 group = group,
                                 selectedIds = selectedIds.toSet(),
                                 onToggleSelect = { id ->
+                                    OmniHaptics.selection(haptic)
                                     if (id in selectedIds) selectedIds.remove(id) else selectedIds.add(id)
                                 },
                                 onOpenItem = onOpenItem,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (OmniTheme.reduceMotion) null else tween(OmniMotion.Duration.Quick),
+                                    fadeOutSpec = if (OmniTheme.reduceMotion) null else tween(OmniMotion.Duration.Micro),
+                                    placementSpec = if (OmniTheme.reduceMotion) null else OmniSpring.standard(),
+                                ),
                             )
                         }
                     }
@@ -278,41 +288,32 @@ private fun DuplicateGroupCard(
     selectedIds: Set<String>,
     onToggleSelect: (String) -> Unit,
     onOpenItem: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = OmniTheme.colors
-    OmniCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    OmniCard(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "${group.classification.label} · ${group.items.size} copies",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = c.textPrimary,
-                )
+                Text("${group.classification.label} · ${group.items.size} copies", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                 if (group.reclaimableBytes > 0L) {
                     Text(
-                        "Up to ${OmniFormatters.formatBytes(group.reclaimableBytes)}",
+                        "Save ${OmniFormatters.formatBytes(group.reclaimableBytes)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = c.textTertiary,
+                        color = c.accent,
                     )
                 }
             }
             Text(group.keepReason, style = MaterialTheme.typography.labelSmall, color = c.success)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 group.items.take(2).forEach { item ->
-                    val isKeep = item.itemId == group.suggestedKeepItemId
-                    val isSelected = item.itemId in selectedIds
                     CompareTile(
                         item = item,
-                        isSuggestedKeep = isKeep,
-                        isSelected = isSelected,
+                        isSuggestedKeep = item.itemId == group.suggestedKeepItemId,
+                        isSelected = item.itemId in selectedIds,
                         onToggleSelect = { onToggleSelect(item.itemId) },
                         onOpen = { onOpenItem(item.itemId) },
                         modifier = Modifier.weight(1f),
@@ -335,21 +336,17 @@ private fun CompareTile(
     val c = OmniTheme.colors
     Surface(
         modifier = modifier,
-        shape = OmniTheme.radii.chip,
+        shape = OmniTheme.radii.sm,
         color = c.elevatedSurface,
-        border = BorderStroke(1.dp, if (isSelected) c.error else if (isSuggestedKeep) c.success.copy(alpha = 0.6f) else c.divider),
+        border = if (isSelected) BorderStroke(1.5.dp, c.error) else null,
         onClick = onOpen,
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(110.dp)
-                    .clip(OmniTheme.radii.sm)
-                    .background(c.secondarySurface),
+                modifier = Modifier.fillMaxWidth().height(116.dp).clip(OmniTheme.radii.xs).background(c.secondarySurface),
             ) {
                 AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(item.localUri).size(300).build(),
+                    model = ImageRequest.Builder(LocalContext.current).data(item.localUri).size(320).build(),
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -365,7 +362,6 @@ private fun CompareTile(
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = c.textTertiary,
             )
-            Text(item.displayPath.substringBeforeLast('/', ""), style = MaterialTheme.typography.labelSmall, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -379,11 +375,7 @@ private fun CompareTile(
                 } else {
                     Text("Copy", style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
                 }
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggleSelect() },
-                    colors = CheckboxDefaults.colors(checkedColor = c.error),
-                )
+                Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() }, colors = CheckboxDefaults.colors(checkedColor = c.error))
             }
         }
     }

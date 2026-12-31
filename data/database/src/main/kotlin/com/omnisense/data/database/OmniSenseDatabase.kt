@@ -30,7 +30,7 @@ import javax.inject.Singleton
         ItemEmbeddingEntity::class,
         InstalledModelEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class OmniSenseDatabase : RoomDatabase() {
@@ -95,6 +95,33 @@ abstract class OmniSenseDatabase : RoomDatabase() {
                 )
             }
         }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `item_embeddings_new` (
+                        `itemId` TEXT NOT NULL,
+                        `packId` TEXT NOT NULL,
+                        `dim` INTEGER NOT NULL,
+                        `vectorInt8` BLOB NOT NULL,
+                        `scale` REAL NOT NULL,
+                        `createdEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`itemId`, `packId`)
+                    )
+                    """.trimIndent()
+                )
+                connection.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `item_embeddings_new` (`itemId`, `packId`, `dim`, `vectorInt8`, `scale`, `createdEpochMs`)
+                    SELECT `itemId`, `packId`, `dim`, `vectorInt8`, `scale`, `createdEpochMs` FROM `item_embeddings`
+                    """.trimIndent()
+                )
+                connection.execSQL("DROP TABLE `item_embeddings`")
+                connection.execSQL("ALTER TABLE `item_embeddings_new` RENAME TO `item_embeddings`")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_item_embeddings_packId` ON `item_embeddings` (`packId`)")
+            }
+        }
     }
 }
 
@@ -140,7 +167,11 @@ object DatabaseModule {
             context = context,
             name = "omnisense_index.db",
         )
-            .addMigrations(OmniSenseDatabase.MIGRATION_1_2, OmniSenseDatabase.MIGRATION_2_3)
+            .addMigrations(
+                OmniSenseDatabase.MIGRATION_1_2,
+                OmniSenseDatabase.MIGRATION_2_3,
+                OmniSenseDatabase.MIGRATION_3_4,
+            )
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.IO)
             .build()

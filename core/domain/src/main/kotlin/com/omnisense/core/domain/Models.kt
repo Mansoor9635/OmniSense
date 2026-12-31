@@ -137,10 +137,10 @@ enum class SearchScope(val displayLabel: String) {
 }
 
 @Serializable
-enum class RankingProfile(val displayLabel: String, val wL1: Double, val wL2: Double, val wL3: Double) {
-    @SerialName("balanced") BALANCED("Balanced", 1.2, 1.0, 0.7),
-    @SerialName("exact_first") EXACT_FIRST("Exact first", 1.8, 1.1, 0.25),
-    @SerialName("semantic_emphasis") SEMANTIC_EMPHASIS("Meaning first", 0.9, 0.8, 1.3),
+enum class RankingProfile(val displayLabel: String, val description: String, val wL1: Double, val wL2: Double, val wL3: Double) {
+    @SerialName("balanced") BALANCED("Balanced", "Mixes exact matches with relevant results.", 1.2, 1.0, 0.7),
+    @SerialName("exact_first") EXACT_FIRST("Exact first", "Prioritizes direct keyword and filename matches.", 1.8, 1.1, 0.25),
+    @SerialName("semantic_emphasis") SEMANTIC_EMPHASIS("Broader discovery", "Surfaces more meaning-based photo and note matches.", 0.9, 0.8, 1.3),
 }
 
 @Serializable
@@ -403,12 +403,14 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class AccentPreset(val label: String, val darkHex: Long, val lightHex: Long) {
-    OPTICAL_TEAL("Optical Teal", 0xFF2DD4BF, 0xFF0F766E),
-    COOL_BLUE("Cool Blue", 0xFF60A5FA, 0xFF1D4ED8),
-    SOFT_VIOLET("Soft Violet", 0xFFA78BFA, 0xFF6D28D9),
-    AMBER("Amber", 0xFFF2BD5B, 0xFF8F5508),
-    ROSE("Rose", 0xFFF48FB1, 0xFFA32E59),
-    MONOCHROME("Monochrome", 0xFFD5DCE6, 0xFF2B3342),
+    OPTICAL_TEAL("Mint", 0xFF72E5D0, 0xFF0D7366),
+    COOL_BLUE("Ocean", 0xFF7BB6FA, 0xFF1D56B8),
+    SOFT_VIOLET("Lavender", 0xFFBBA3FA, 0xFF643EC4),
+    ROSE("Rose", 0xFFF29EB8, 0xFFA83259),
+    AMBER("Amber", 0xFFF2C068, 0xFF8C5A08),
+    CORAL("Coral", 0xFFF49A82, 0xFFB2442D),
+    LIME("Lime", 0xFFAEE07A, 0xFF4A7418),
+    MONOCHROME("Graphite", 0xFFD4DCE6, 0xFF2A3340),
 }
 
 enum class ResultDensity(val label: String) {
@@ -420,6 +422,7 @@ data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPreset: AccentPreset = AccentPreset.OPTICAL_TEAL,
+    val customAccentArgb: Long? = null,
     val useDynamicColor: Boolean = false,
     val density: ResultDensity = ResultDensity.COMFORTABLE,
     val mediaGridMode: Boolean = false,

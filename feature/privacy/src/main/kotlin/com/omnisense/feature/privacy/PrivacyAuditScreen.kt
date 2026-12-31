@@ -1,5 +1,10 @@
 package com.omnisense.feature.privacy
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,13 +44,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.omnisense.core.common.OmniFormatters
+import com.omnisense.core.designsystem.OmniHaptics
 import com.omnisense.core.designsystem.OmniMonoStyle
+import com.omnisense.core.designsystem.OmniMotion
+import com.omnisense.core.designsystem.OmniSpring
 import com.omnisense.core.designsystem.OmniTheme
 import com.omnisense.core.domain.EntityCategory
 import com.omnisense.core.domain.EntityHit
@@ -54,6 +63,7 @@ import com.omnisense.core.domain.SensitiveFindingView
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
 import com.omnisense.core.ui.OmniSecondaryButton
+import com.omnisense.core.ui.OmniTopBar
 import com.omnisense.core.ui.SearchScopeChip
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,6 +98,7 @@ fun PrivacyAuditScreen(
 ) {
     val findings by viewModel.findings.collectAsStateWithLifecycle()
     val c = OmniTheme.colors
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var activeCategory by remember { mutableStateOf<EntityCategory?>(null) }
     // Ephemeral in-memory map — cleared when leaving screen, NEVER persisted
@@ -107,20 +118,11 @@ fun PrivacyAuditScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = c.background,
         topBar = {
-            Surface(color = c.primarySurface) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.textPrimary)
-                        }
-                        Text("Sensitive-data audit", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    }
-                    HorizontalDivider(color = c.divider)
-                }
-            }
+            OmniTopBar(
+                title = "Sensitive-data audit",
+                subtitle = "Masked local review",
+                onBack = onBack,
+            )
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
@@ -160,11 +162,14 @@ fun PrivacyAuditScreen(
                 Spacer(Modifier.height(12.dp))
 
                 if (filtered.isEmpty()) {
-                    OmniEmptyState(
-                        icon = Icons.Outlined.Shield,
-                        title = "No potential matches found",
-                        message = "Local rules checked accessible indexed content. Always review screenshots before sharing.",
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        OmniEmptyState(
+                            icon = Icons.Outlined.Shield,
+                            title = "No potential matches yet",
+                            message = "Local rules checked accessible content. Always review screenshots before sharing.",
+                            accentTint = c.sensitive,
+                        )
+                    }
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = 28.dp),
@@ -173,7 +178,15 @@ fun PrivacyAuditScreen(
                         items(filtered, key = { it.entity.entityId }) { item ->
                             val e = item.entity
                             val revealed = revealedMap[e.entityId]
-                            OmniCard(modifier = Modifier.fillMaxWidth()) {
+                            OmniCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = if (OmniTheme.reduceMotion) null else tween(OmniMotion.Duration.Quick),
+                                        fadeOutSpec = if (OmniTheme.reduceMotion) null else tween(OmniMotion.Duration.Micro),
+                                        placementSpec = if (OmniTheme.reduceMotion) null else OmniSpring.standard(),
+                                    ),
+                            ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -197,6 +210,7 @@ fun PrivacyAuditScreen(
                                         }
                                         IconButton(
                                             onClick = {
+                                                OmniHaptics.selection(haptic)
                                                 if (revealed != null) {
                                                     revealedMap.remove(e.entityId)
                                                 } else {
@@ -215,13 +229,23 @@ fun PrivacyAuditScreen(
                                             )
                                         }
                                     }
+                                    val reduceMotion = OmniTheme.reduceMotion
                                     Surface(shape = OmniTheme.radii.sm, color = c.elevatedSurface) {
-                                        Text(
-                                            text = revealed ?: e.maskedPreview,
-                                            style = OmniMonoStyle,
-                                            color = if (revealed != null) c.sensitive else c.textPrimary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        )
+                                        AnimatedContent(
+                                            targetState = revealed,
+                                            transitionSpec = {
+                                                val dur = if (reduceMotion) 0 else OmniMotion.Duration.Quick
+                                                fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
+                                            },
+                                            label = "sensitive_reveal",
+                                        ) { shown ->
+                                            Text(
+                                                text = shown ?: e.maskedPreview,
+                                                style = OmniMonoStyle,
+                                                color = if (shown != null) c.sensitive else c.textPrimary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            )
+                                        }
                                     }
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),

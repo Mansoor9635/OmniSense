@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.omnisense.core.domain.AccentPreset
@@ -32,6 +33,7 @@ class SettingsRepositoryImpl @Inject constructor(
             onboardingCompleted = p[KEY_ONBOARDING] ?: false,
             themeMode = p[KEY_THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             accentPreset = p[KEY_ACCENT]?.let { runCatching { AccentPreset.valueOf(it) }.getOrNull() } ?: AccentPreset.OPTICAL_TEAL,
+            customAccentArgb = p[KEY_CUSTOM_ACCENT],
             useDynamicColor = p[KEY_DYNAMIC] ?: false,
             density = p[KEY_DENSITY]?.let { runCatching { ResultDensity.valueOf(it) }.getOrNull() } ?: ResultDensity.COMFORTABLE,
             mediaGridMode = p[KEY_GRID] ?: false,
@@ -53,7 +55,16 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setAccentPreset(preset: AccentPreset) {
-        context.omniPrefs.edit { it[KEY_ACCENT] = preset.name }
+        context.omniPrefs.edit {
+            it[KEY_ACCENT] = preset.name
+            it.remove(KEY_CUSTOM_ACCENT)
+        }
+    }
+
+    override suspend fun setCustomAccentArgb(argb: Long?) {
+        context.omniPrefs.edit {
+            if (argb == null) it.remove(KEY_CUSTOM_ACCENT) else it[KEY_CUSTOM_ACCENT] = argb
+        }
     }
 
     override suspend fun setUseDynamicColor(enabled: Boolean) {
@@ -104,6 +115,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val KEY_ONBOARDING = booleanPreferencesKey("onboarding_completed")
         val KEY_THEME = stringPreferencesKey("theme_mode")
         val KEY_ACCENT = stringPreferencesKey("accent_preset")
+        val KEY_CUSTOM_ACCENT = longPreferencesKey("custom_accent_argb")
         val KEY_DYNAMIC = booleanPreferencesKey("dynamic_color")
         val KEY_DENSITY = stringPreferencesKey("density")
         val KEY_GRID = booleanPreferencesKey("media_grid")

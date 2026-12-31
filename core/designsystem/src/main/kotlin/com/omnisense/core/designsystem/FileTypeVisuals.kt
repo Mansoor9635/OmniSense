@@ -45,8 +45,8 @@ fun itemKindTint(kind: ItemKind): Color {
         ItemKind.CODE -> c.typeCode
         ItemKind.ARCHIVE -> c.typeArchive
         ItemKind.OFFICE_DOC, ItemKind.TEXT -> c.typeDoc
-        ItemKind.APP -> c.accent
-        ItemKind.SETTING -> c.textSecondary
+        ItemKind.APP -> c.typeApp
+        ItemKind.SETTING -> c.typeSetting
         else -> c.textTertiary
     }
 }
