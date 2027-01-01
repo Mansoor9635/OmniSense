@@ -54,6 +54,7 @@ import com.omnisense.core.domain.ModelLifecycleState
 import com.omnisense.core.domain.ModelManagerEntry
 import com.omnisense.core.domain.ModelManagerRepository
 import com.omnisense.core.domain.SmartIndexProgress
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniCategoryBadge
 import com.omnisense.core.ui.OmniExpandChevron
@@ -102,6 +103,7 @@ fun ModelPacksScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val caps by viewModel.capabilities.collectAsStateWithLifecycle()
     val progress by viewModel.smartProgress.collectAsStateWithLifecycle()
+    val toast = LocalOmniToast.current
     val c = OmniTheme.colors
     var showAdvanced by remember { mutableStateOf(false) }
 
@@ -243,21 +245,17 @@ fun ModelPacksScreen(
                         }
                     }
 
-                    // Simple refresh actions
+                    // Single clear action
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            OmniSecondaryButton(
-                                text = if (progress.isRunning) "Updating…" else "Check new items",
-                                enabled = !progress.isRunning,
-                                onClick = viewModel::refreshSmartIndex,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OmniSecondaryButton(
-                                text = "Refresh search data",
-                                onClick = viewModel::rebuildSmartIndex,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        OmniSecondaryButton(
+                            text = if (progress.isRunning) "Updating…" else "Scan for new items",
+                            enabled = !progress.isRunning,
+                            onClick = {
+                                viewModel.refreshSmartIndex()
+                                toast?.show("Checking for new photos & documents…")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     // Technical details tucked calmly behind Advanced information
@@ -304,6 +302,15 @@ fun ModelPacksScreen(
                                                 color = c.textTertiary,
                                             )
                                         }
+                                        OmniSecondaryButton(
+                                            text = "Rebuild search index",
+                                            enabled = !progress.isRunning,
+                                            onClick = {
+                                                viewModel.rebuildSmartIndex()
+                                                toast?.show("Rebuilding photo & document index…")
+                                            },
+                                            modifier = Modifier.padding(top = 6.dp),
+                                        )
                                     }
                                 }
                             }

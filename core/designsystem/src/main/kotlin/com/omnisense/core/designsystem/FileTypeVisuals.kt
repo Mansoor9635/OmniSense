@@ -53,14 +53,14 @@ fun itemKindTint(kind: ItemKind): Color {
 
 fun itemKindBadge(kind: ItemKind, extension: String? = null): String = when (kind) {
     ItemKind.PDF -> "PDF"
-    ItemKind.IMAGE -> "IMG"
-    ItemKind.SCREENSHOT -> "Shot"
+    ItemKind.IMAGE -> "Photo"
+    ItemKind.SCREENSHOT -> "Screenshot"
     ItemKind.VIDEO -> "Video"
     ItemKind.AUDIO -> "Audio"
     ItemKind.CODE -> extension?.uppercase()?.take(4) ?: "Code"
     ItemKind.ARCHIVE -> extension?.uppercase()?.take(3) ?: "ZIP"
-    ItemKind.OFFICE_DOC -> extension?.uppercase()?.take(4) ?: "DOC"
-    ItemKind.TEXT -> extension?.uppercase()?.take(3) ?: "TXT"
+    ItemKind.OFFICE_DOC -> extension?.uppercase()?.take(4) ?: "Doc"
+    ItemKind.TEXT -> extension?.uppercase()?.take(3) ?: "Text"
     ItemKind.APP -> "App"
     ItemKind.SETTING -> "Setting"
     ItemKind.SNIPPET -> "Note"

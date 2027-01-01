@@ -609,15 +609,15 @@ class SearchRepositoryImpl @Inject constructor(
             val blurry = arr[7]
             val dupGroups = arr[8]
             listOf(
-                CollectionSummary("col_duplicates", "Duplicates & cleanup", "Exact, resized & similar separated", "sha256_and_dhash64_v1", dupGroups),
-                CollectionSummary("col_sensitive", "Sensitive-data audit", "Masked local pattern review", "entity_detector_v1", sensitive),
-                CollectionSummary("col_screenshots_text", "Screenshots with text", "Recognized text inside captures", "mlkit_ocr_v1", shots),
-                CollectionSummary("col_receipts", "Receipts & invoices", "Text matching totals or receipts", "fts_receipt_keywords_v1", receipts),
-                CollectionSummary("col_qr", "QR & barcodes", "Decoded codes inside images", "mlkit_barcode_v1", qr),
-                CollectionSummary("col_pdfs", "PDF documents", "Indexed files with page text", "pdfbox_and_metadata_v1", pdfs),
-                CollectionSummary("col_blurry", "Blurry photos", "Low Laplacian sharpness score", "laplacian_var_v1", blurry),
-                CollectionSummary("col_large", "Large files", "Items 10 MB and larger", "size_gte_10mb", large),
-                CollectionSummary("col_recent", "Recently indexed", "Added in the last 7 days", "indexed_last_7d", recent),
+                CollectionSummary("col_duplicates", "Duplicates & cleanup", "Find duplicate & similar files", "sha256_and_dhash64_v1", dupGroups),
+                CollectionSummary("col_sensitive", "Private info check", "Review exposed personal details", "entity_detector_v1", sensitive),
+                CollectionSummary("col_screenshots_text", "Screenshots with text", "Text found inside screenshots", "mlkit_ocr_v1", shots),
+                CollectionSummary("col_receipts", "Receipts & invoices", "Bills, totals & receipts", "fts_receipt_keywords_v1", receipts),
+                CollectionSummary("col_qr", "QR & barcodes", "Scanned codes in photos", "mlkit_barcode_v1", qr),
+                CollectionSummary("col_pdfs", "PDF documents", "Searchable PDF files", "pdfbox_and_metadata_v1", pdfs),
+                CollectionSummary("col_blurry", "Blurry photos", "Photos that may be out of focus", "laplacian_var_v1", blurry),
+                CollectionSummary("col_large", "Large files", "Files 10 MB and larger", "size_gte_10mb", large),
+                CollectionSummary("col_recent", "Recently added", "Added in the last 7 days", "indexed_last_7d", recent),
             )
         }
     }

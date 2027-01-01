@@ -6,16 +6,16 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class DuplicateClass(val label: String, val explanation: String) {
     @SerialName("exact") EXACT(
-        "Exact duplicates",
-        "Identical file size and full SHA-256 hash."
+        "Exact copies",
+        "Identical files with the exact same contents and size."
     ),
     @SerialName("resized") RESIZED(
         "Resized copies",
-        "Same visual layout and aspect ratio via perceptual hash (distance ≤ 4)."
+        "The same picture saved at a different size or quality."
     ),
     @SerialName("similar") SIMILAR(
         "Similar photos",
-        "Perceptually close framing (distance 5–9). Not guaranteed duplicates."
+        "Photos that look alike — review carefully before removing."
     ),
 }
 
@@ -193,6 +193,7 @@ object DuplicateClassifier {
 interface PrivacyAuditRepository {
     fun observeFindings(): kotlinx.coroutines.flow.Flow<List<SensitiveFindingView>>
     suspend fun dismissFinding(entityId: String)
+    suspend fun restoreFinding(entityId: String)
     suspend fun revealFindingLiveText(entity: EntityHit): String?
 }
 

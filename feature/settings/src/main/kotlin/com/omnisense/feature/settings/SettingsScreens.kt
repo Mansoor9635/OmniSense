@@ -59,8 +59,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -68,22 +66,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.ColorUtils
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,6 +101,7 @@ import com.omnisense.core.domain.SkippedItem
 import com.omnisense.core.domain.ThemeMode
 import com.omnisense.core.domain.UserPreferences
 import com.omnisense.core.permissions.PermissionChecker
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniCategoryBadge
 import com.omnisense.core.ui.OmniExpandChevron
@@ -298,7 +293,7 @@ fun SettingsScreen(
                             iconTint = c.textSecondary,
                             title = "About OmniSense",
                             subtitle = "Offline design & version info",
-                            trailingText = "0.4.0",
+                            trailingText = "0.4.1",
                             onClick = { onOpenSection("about") },
                         )
                     }
@@ -317,6 +312,7 @@ fun SettingsDetailScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val toast = LocalOmniToast.current
     val c = OmniTheme.colors
     var confirmWipe by remember { mutableStateOf(false) }
 
@@ -375,7 +371,9 @@ fun SettingsDetailScreen(
                                             Text("Accent color", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                                             TextButton(onClick = {
                                                 viewModel.setDynamicColor(false)
+                                                viewModel.setCustomAccentArgb(null)
                                                 viewModel.setAccentPreset(AccentPreset.OPTICAL_TEAL)
+                                                toast?.show("Accent reset to Mint")
                                             }) { Text("Reset", color = c.accent) }
                                         }
                                         FlowRow(
@@ -412,6 +410,7 @@ fun SettingsDetailScreen(
                                                         .clickable {
                                                             OmniHaptics.selection(haptic)
                                                             viewModel.setDynamicColor(false)
+                                                            viewModel.setCustomAccentArgb(null)
                                                             viewModel.setAccentPreset(preset)
                                                         },
                                                     contentAlignment = Alignment.Center,
@@ -422,48 +421,6 @@ fun SettingsDetailScreen(
                                                 }
                                             }
                                         }
-                                        OmniHairlineDivider()
-                                        // Custom Hue Picker
-                                        var hue by remember(prefs.customAccentArgb) {
-                                            val initial = if (prefs.customAccentArgb != null) {
-                                                val hsl = FloatArray(3)
-                                                ColorUtils.colorToHSL(prefs.customAccentArgb!!.toInt(), hsl)
-                                                hsl[0]
-                                            } else 169f
-                                            mutableFloatStateOf(initial)
-                                        }
-                                        Text("Custom color", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(10.dp)
-                                                .clip(OmniTheme.radii.xs)
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(
-                                                            Color.Red, Color.Yellow, Color.Green,
-                                                            Color.Cyan, Color.Blue, Color.Magenta, Color.Red,
-                                                        )
-                                                    )
-                                                ),
-                                        )
-                                        Slider(
-                                            value = hue,
-                                            onValueChange = { next ->
-                                                hue = next
-                                                val sat = if (c.isDark) 0.68f else 0.72f
-                                                val lit = if (c.isDark) 0.68f else 0.34f
-                                                val argb = ColorUtils.HSLToColor(floatArrayOf(next, sat, lit))
-                                                viewModel.setDynamicColor(false)
-                                                viewModel.setCustomAccentArgb(argb.toLong())
-                                            },
-                                            valueRange = 0f..360f,
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = c.accent,
-                                                activeTrackColor = c.accent,
-                                                inactiveTrackColor = c.divider,
-                                            ),
-                                        )
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                             OmniHairlineDivider()
                                             SettingsSwitchRow(
@@ -537,7 +494,13 @@ fun SettingsDetailScreen(
                                             checked = prefs.searchHistoryEnabled,
                                             onCheckedChange = viewModel::setHistoryEnabled,
                                         )
-                                        OmniSecondaryButton(text = "Clear search history", onClick = viewModel::clearHistory)
+                                        OmniSecondaryButton(
+                                            text = "Clear search history",
+                                            onClick = {
+                                                viewModel.clearHistory()
+                                                toast?.show("Search history cleared")
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -564,17 +527,10 @@ fun SettingsDetailScreen(
                                 OmniGroupedSurface {
                                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                         SettingsSwitchRow(
-                                            title = "Lock sensitive-data review",
-                                            subtitle = "Ask for biometric or screen lock before opening audit",
+                                            title = "Lock Private info check",
+                                            subtitle = "Ask for biometric or screen lock before opening",
                                             checked = prefs.biometricLockAudit,
                                             onCheckedChange = viewModel::setBiometricLockAudit,
-                                        )
-                                        OmniHairlineDivider()
-                                        SettingsSwitchRow(
-                                            title = "Pause heavy indexing on battery",
-                                            subtitle = "Wait for charging before deep background analysis",
-                                            checked = prefs.chargingOnlyDeepIndex,
-                                            onCheckedChange = viewModel::setChargingOnly,
                                         )
                                     }
                                 }
@@ -621,14 +577,14 @@ fun SettingsDetailScreen(
                             item {
                                 OmniGroupedSurface {
                                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("OmniSense 0.4.0", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+                                        Text("OmniSense 0.4.1", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
                                         Text(
-                                            "Universal offline device search powered by built-in SigLIP Base Patch16, BGE-small-en-v1.5, ML Kit OCR/Barcode, PDFBox-Android, and SQLite FTS5.",
+                                            "Search photos, screenshots, documents, apps, and settings directly on your phone — privately and completely offline.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = c.textSecondary,
                                         )
                                         Text(
-                                            "Zero internet permission · Zero accounts · Zero ads",
+                                            "Zero internet · Zero accounts · Zero ads",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = c.success,
                                         )
@@ -638,7 +594,10 @@ fun SettingsDetailScreen(
                             item {
                                 OmniSecondaryButton(
                                     text = "Reset preferences to default",
-                                    onClick = viewModel::resetPreferences,
+                                    onClick = {
+                                        viewModel.resetPreferences()
+                                        toast?.show("Preferences reset to default")
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -661,7 +620,11 @@ fun SettingsDetailScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { confirmWipe = false; viewModel.wipeIndex() }) {
+                TextButton(onClick = {
+                    confirmWipe = false
+                    viewModel.wipeIndex()
+                    toast?.show("Local search data cleared")
+                }) {
                     Text("Clear data", color = c.error)
                 }
             },
@@ -724,11 +687,15 @@ fun IndexHubScreen(
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val skipped by viewModel.skipped.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val toast = LocalOmniToast.current
     val c = OmniTheme.colors
     var confirmRemoveSource by remember { mutableStateOf<ContentSource?>(null) }
     var showPrivacyNote by remember { mutableStateOf(false) }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) viewModel.onFolderAdded(context, uri)
+        if (uri != null) {
+            viewModel.onFolderAdded(context, uri)
+            toast?.show("Folder added to Search locations")
+        }
     }
 
     val builtinSources = sources.filter { it.type != ContentSourceType.DOCUMENT_FOLDER }
@@ -778,9 +745,19 @@ fun IndexHubScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     OmniSecondaryButton(
                                         text = if (status.state == IndexRunState.PAUSED) "Resume" else "Pause",
-                                        onClick = viewModel::pauseOrResume,
+                                        onClick = {
+                                            val resuming = status.state == IndexRunState.PAUSED
+                                            viewModel.pauseOrResume()
+                                            toast?.show(if (resuming) "Search updates resumed" else "Search updates paused")
+                                        },
                                     )
-                                    OmniSecondaryButton(text = "Refresh search data", onClick = viewModel::reindexNow)
+                                    OmniSecondaryButton(
+                                        text = "Refresh",
+                                        onClick = {
+                                            viewModel.reindexNow()
+                                            toast?.show("Refreshing search index…")
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -795,7 +772,10 @@ fun IndexHubScreen(
                                     builtinSources.forEachIndexed { idx, src ->
                                         LocationSourceRow(
                                             src = src,
-                                            onToggle = { viewModel.toggleSource(src.sourceId, it) },
+                                            onToggle = { enabled ->
+                                                viewModel.toggleSource(src.sourceId, enabled)
+                                                toast?.show(if (enabled) "${src.displayName} included" else "${src.displayName} paused")
+                                            },
                                             onRemove = null,
                                         )
                                         if (idx < builtinSources.lastIndex) OmniHairlineDivider(startIndent = 68.dp)
@@ -833,7 +813,10 @@ fun IndexHubScreen(
                                     folderSources.forEachIndexed { idx, src ->
                                         LocationSourceRow(
                                             src = src,
-                                            onToggle = { viewModel.toggleSource(src.sourceId, it) },
+                                            onToggle = { enabled ->
+                                                viewModel.toggleSource(src.sourceId, enabled)
+                                                toast?.show(if (enabled) "${src.displayName} included" else "${src.displayName} paused")
+                                            },
                                             onRemove = { confirmRemoveSource = src },
                                         )
                                         if (idx < folderSources.lastIndex) OmniHairlineDivider(startIndent = 68.dp)
@@ -903,7 +886,10 @@ fun IndexHubScreen(
                                 OmniSectionHeader(
                                     title = "Needs attention (${skipped.size})",
                                     trailingText = "Retry all",
-                                    onTrailingClick = viewModel::retrySkipped,
+                                    onTrailingClick = {
+                                        viewModel.retrySkipped()
+                                        toast?.show("Retrying skipped items…")
+                                    },
                                 )
                                 OmniGroupedSurface {
                                     skipped.take(15).forEachIndexed { idx, sk ->
@@ -936,8 +922,10 @@ fun IndexHubScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val id = src.sourceId
+                    val name = src.displayName
                     confirmRemoveSource = null
                     viewModel.forgetSource(id)
+                    toast?.show("Removed $name")
                 }) { Text("Remove", color = c.error) }
             },
             dismissButton = {

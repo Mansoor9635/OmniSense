@@ -60,6 +60,7 @@ import com.omnisense.core.domain.EntityCategory
 import com.omnisense.core.domain.EntityHit
 import com.omnisense.core.domain.PrivacyAuditRepository
 import com.omnisense.core.domain.SensitiveFindingView
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
 import com.omnisense.core.ui.OmniSecondaryButton
@@ -84,6 +85,10 @@ class PrivacyAuditViewModel @Inject constructor(
         viewModelScope.launch { repo.dismissFinding(entityId) }
     }
 
+    fun restore(entityId: String) {
+        viewModelScope.launch { repo.restoreFinding(entityId) }
+    }
+
     suspend fun reveal(entity: EntityHit): String? = repo.revealFindingLiveText(entity)
 }
 
@@ -99,6 +104,7 @@ fun PrivacyAuditScreen(
     val findings by viewModel.findings.collectAsStateWithLifecycle()
     val c = OmniTheme.colors
     val haptic = LocalHapticFeedback.current
+    val toast = LocalOmniToast.current
     val scope = rememberCoroutineScope()
     var activeCategory by remember { mutableStateOf<EntityCategory?>(null) }
     // Ephemeral in-memory map — cleared when leaving screen, NEVER persisted
@@ -107,8 +113,8 @@ fun PrivacyAuditScreen(
     val filtered = if (activeCategory == null) findings else findings.filter { it.entity.category == activeCategory }
     val filterCategories = listOf(
         null to "All",
-        EntityCategory.API_KEY_LIKE to "API keys",
-        EntityCategory.JWT_LIKE to "JWT",
+        EntityCategory.API_KEY_LIKE to "Access keys",
+        EntityCategory.JWT_LIKE to "Login tokens",
         EntityCategory.CARD_LIKE to "Cards",
         EntityCategory.PASSWORD_LABEL to "Passwords",
         EntityCategory.EMAIL to "Emails",
@@ -119,7 +125,7 @@ fun PrivacyAuditScreen(
         containerColor = c.background,
         topBar = {
             OmniTopBar(
-                title = "Sensitive-data audit",
+                title = "Private info check",
                 subtitle = "Masked local review",
                 onBack = onBack,
             )
@@ -146,7 +152,7 @@ fun PrivacyAuditScreen(
                     ) {
                         Icon(Icons.Outlined.Shield, contentDescription = null, tint = c.sensitive, modifier = Modifier.size(20.dp))
                         Text(
-                            "Scanned locally using pattern rules. Findings are masked by default and may include false positives. Raw secrets are never stored in the index.",
+                            "Checked privately on your phone. Details stay hidden until you tap the eye icon, and false matches are possible.",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary,
                         )
@@ -255,8 +261,13 @@ fun PrivacyAuditScreen(
                                         if (item.isImageSource) {
                                             OmniSecondaryButton(text = "Redact copy", onClick = { onRedactItem(e.itemId) })
                                         }
-                                        TextButton(onClick = { viewModel.dismiss(e.entityId) }) {
-                                            Text("False positive", color = c.textTertiary)
+                                        TextButton(onClick = {
+                                            viewModel.dismiss(e.entityId)
+                                            toast?.show("Marked as not sensitive", actionLabel = "Undo") {
+                                                viewModel.restore(e.entityId)
+                                            }
+                                        }) {
+                                            Text("Not sensitive", color = c.textTertiary)
                                         }
                                     }
                                 }
@@ -270,11 +281,11 @@ fun PrivacyAuditScreen(
 }
 
 private fun friendlyCategory(cat: EntityCategory): String = when (cat) {
-    EntityCategory.API_KEY_LIKE -> "API-key-like"
-    EntityCategory.TOKEN_LIKE -> "Token-like"
-    EntityCategory.JWT_LIKE -> "JWT-like"
+    EntityCategory.API_KEY_LIKE -> "Access key"
+    EntityCategory.TOKEN_LIKE -> "Access token"
+    EntityCategory.JWT_LIKE -> "Login token"
     EntityCategory.PASSWORD_LABEL -> "Password text"
-    EntityCategory.CARD_LIKE -> "Card-like number"
+    EntityCategory.CARD_LIKE -> "Card number"
     EntityCategory.EMAIL -> "Email address"
     else -> cat.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }

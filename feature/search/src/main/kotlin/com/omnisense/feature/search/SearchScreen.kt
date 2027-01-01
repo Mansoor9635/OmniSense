@@ -1,5 +1,6 @@
 package com.omnisense.feature.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.SearchOff
@@ -101,6 +101,7 @@ import com.omnisense.core.domain.RankingProfile
 import com.omnisense.core.domain.SearchFilter
 import com.omnisense.core.domain.SearchScope
 import com.omnisense.core.ui.DismissibleFilterChip
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.MediaThumbnail
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniCategoryBadge
@@ -135,8 +136,21 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
+    val toast = LocalOmniToast.current
     val listState = rememberLazyListState()
     var isSearchFocused by remember { mutableStateOf(false) }
+
+    val isEmptyQueryState = state.rawQuery.isBlank() && state.scope == SearchScope.ALL && state.userFilters.isEmpty()
+
+    // Pressing Back exits search focus / clears active search before leaving the app
+    BackHandler(enabled = isSearchFocused || !isEmptyQueryState) {
+        if (state.rawQuery.isNotEmpty() || state.scope != SearchScope.ALL || state.userFilters.isNotEmpty()) {
+            viewModel.clearQuery()
+            viewModel.resetFilters()
+        }
+        focusManager.clearFocus()
+        isSearchFocused = false
+    }
 
     LaunchedEffect(focusSignal) {
         if (focusSignal > 0) {
@@ -150,7 +164,6 @@ fun SearchScreen(
         }
     }
 
-    val isEmptyQueryState = state.rawQuery.isBlank() && state.scope == SearchScope.ALL && state.userFilters.isEmpty()
     val activeChips = state.parsedFilters + state.userFilters
     val collapseHeader = !isEmptyQueryState || isSearchFocused
     val animMs = if (OmniTheme.reduceMotion) 0 else OmniMotion.CONTENT_MS
@@ -208,35 +221,20 @@ fun SearchScreen(
                 ) {
                     Column(modifier = Modifier.padding(top = 18.dp, bottom = 18.dp)) {
                         val isIndexing = indexStatus.state == IndexRunState.INDEXING || smartProgress.isRunning
-                        val statusText = when {
-                            isIndexing -> "Getting your device ready"
-                            indexStatus.state == IndexRunState.PAUSED -> "Search updates paused"
-                            indexStatus.indexedItemCount == 0 -> "Add locations to start"
-                            else -> "Your device is searchable"
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        val showStatusPill = isIndexing || indexStatus.state == IndexRunState.PAUSED || indexStatus.indexedItemCount == 0
+                        if (showStatusPill) {
+                            val statusText = when {
+                                isIndexing -> "Getting your device ready"
+                                indexStatus.state == IndexRunState.PAUSED -> "Search updates paused"
+                                else -> "Add locations to start"
+                            }
                             OmniStatusPill(
                                 text = statusText,
                                 isActive = isIndexing,
                                 onClick = onOpenIndexHub,
                             )
-                            IconButton(
-                                onClick = { viewModel.setShortcutsSheetVisible(true) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Keyboard,
-                                    contentDescription = "Keyboard shortcuts",
-                                    tint = c.textTertiary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            Spacer(Modifier.height(10.dp))
                         }
-                        Spacer(Modifier.height(10.dp))
                         Text(
                             text = "Find anything.",
                             style = MaterialTheme.typography.displayLarge,
@@ -415,7 +413,10 @@ fun SearchScreen(
                                     OmniSectionHeader(
                                         title = "Recent",
                                         trailingText = "Clear all",
-                                        onTrailingClick = viewModel::clearRecentSearches,
+                                        onTrailingClick = {
+                                            viewModel.clearRecentSearches()
+                                            toast?.show("Search history cleared")
+                                        },
                                     )
                                     recent.take(5).forEachIndexed { idx, rec ->
                                         Row(
@@ -447,7 +448,13 @@ fun SearchScreen(
                                                 color = c.textTertiary,
                                             )
                                             IconButton(
-                                                onClick = { viewModel.removeRecentSearch(rec.query) },
+                                                onClick = {
+                                                    val removed = rec.query
+                                                    viewModel.removeRecentSearch(removed)
+                                                    toast?.show("Removed from recent", actionLabel = "Undo") {
+                                                        viewModel.restoreRecentSearch(removed)
+                                                    }
+                                                },
                                                 modifier = Modifier.size(48.dp),
                                             ) {
                                                 Icon(
@@ -611,10 +618,7 @@ fun SearchScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    val countLabel = buildString {
-                                        append("${state.results.size} ${if (state.results.size == 1) "match" else "matches"}")
-                                        if (state.elapsedMs > 0L) append(" · ${state.elapsedMs} ms")
-                                    }
+                                    val countLabel = "${state.results.size} ${if (state.results.size == 1) "match" else "matches"}"
                                     Text(
                                         text = countLabel,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -739,7 +743,16 @@ fun SearchScreen(
                                                     viewModel.selectResult(result.item.itemId)
                                                     onOpenResult(result.item.itemId, state.rawQuery)
                                                 },
-                                                onTogglePin = { viewModel.togglePin(result.item.itemId) },
+                                                onTogglePin = {
+                                                    viewModel.togglePin(result.item.itemId) { nowPinned ->
+                                                        toast?.show(
+                                                            if (nowPinned) "Pinned to Saved" else "Removed from Saved",
+                                                            actionLabel = if (!nowPinned) "Undo" else null,
+                                                        ) {
+                                                            viewModel.togglePin(result.item.itemId)
+                                                        }
+                                                    }
+                                                },
                                             )
                                             if (idx < group.items.lastIndex) {
                                                 OmniHairlineDivider(startIndent = 72.dp)
@@ -779,7 +792,10 @@ fun SearchScreen(
                 rankingProfile = prefs.rankingProfile,
                 onToggleFilter = viewModel::toggleUserFilter,
                 onSelectRanking = viewModel::setRankingProfile,
-                onReset = viewModel::resetFilters,
+                onReset = {
+                    viewModel.resetFilters()
+                    toast?.show("Filters cleared")
+                },
                 onApply = { viewModel.setFiltersSheetVisible(false) },
                 resultCount = state.results.size,
             )

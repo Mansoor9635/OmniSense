@@ -6,21 +6,19 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.navigation.NavBackStackEntry
 import com.omnisense.core.designsystem.OmniMotion
 
 /**
  * Optical Motion navigation transition factory.
- * - Top-level tab switches: subtle direction-aware slide scaled by tab order + quick fade.
- * - Forward/back detail routes: crisp directional horizontal shift, mirrored on back/predictive-back.
- * - Universal Peek: subtle rise + scale-in container reveal, mirrored smoothly on dismissal.
- * Respects [reduceMotion] by collapsing translations/scales into immediate or ultra-short fades.
+ * - Top-level tab switches (exact route match only!): gentle direction-aware slide + smooth fade.
+ *   Note: "settings/{section}" is a DETAIL route, NOT a top tab — exact matching prevents
+ *   Settings sub-pages from ever sliding backwards!
+ * - Detail routes & Peek: crisp full-width native horizontal push/pop (100% opaque outgoing
+ *   page on back pop over a subtly parallaxed underlying screen — zero ghosting, zero dark flash).
+ * - Respects [reduceMotion] by collapsing all movement to immediate switches.
  */
 object NavigationTransitions {
     private val TAB_ORDER = mapOf(
@@ -30,11 +28,13 @@ object NavigationTransitions {
         "settings" to 3,
     )
 
-    private fun routeKey(route: String?): String = route?.substringBefore('/').orEmpty()
+    private const val TAB_SLIDE_FRACTION = 0.05f
+    private const val PARALLAX_FRACTION = 0.22f
+    private const val PAGE_MS = 280
+    private const val TAB_MS = 200
 
-    private fun isTopTab(route: String?): Boolean = routeKey(route) in TAB_ORDER
-
-    private fun isPeek(route: String?): Boolean = routeKey(route) == "peek"
+    /** Exact route match so "settings/{section}" is never misclassified as top-level "settings". */
+    private fun isTopTab(route: String?): Boolean = route != null && route in TAB_ORDER
 
     fun enter(
         scope: AnimatedContentTransitionScope<NavBackStackEntry>,
@@ -44,31 +44,21 @@ object NavigationTransitions {
         val from = scope.initialState.destination.route
         val to = scope.targetState.destination.route
 
-        if (isPeek(to)) {
-            return fadeIn(tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel)) +
-                scaleIn(
-                    initialScale = OmniMotion.Scale.PeekEnter,
-                    animationSpec = tween(OmniMotion.Duration.Expressive, easing = OmniMotion.emphasizedDecel),
-                ) +
-                slideInVertically(
-                    animationSpec = tween(OmniMotion.Duration.Expressive, easing = OmniMotion.emphasizedDecel),
-                ) { (it * OmniMotion.Distance.PeekRiseFraction).toInt() }
-        }
-
         if (isTopTab(from) && isTopTab(to)) {
-            val fromIdx = TAB_ORDER[routeKey(from)] ?: 0
-            val toIdx = TAB_ORDER[routeKey(to)] ?: 0
+            val fromIdx = TAB_ORDER[from] ?: 0
+            val toIdx = TAB_ORDER[to] ?: 0
             val dir = if (toIdx >= fromIdx) 1 else -1
-            return fadeIn(tween(OmniMotion.Duration.Quick, easing = OmniMotion.standardEasing)) +
-                slideInHorizontally(
-                    animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel),
-                ) { (it * OmniMotion.Distance.TabSlideFraction * dir).toInt() }
+            return fadeIn(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.standardEasing),
+            ) + slideInHorizontally(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.emphasizedDecel),
+            ) { (it * TAB_SLIDE_FRACTION * dir).toInt() }
         }
 
-        return fadeIn(tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedDecel)) +
-            slideInHorizontally(
-                animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel),
-            ) { (it * OmniMotion.Distance.NavSlideFraction).toInt() }
+        // Solid full-width page push from the right edge
+        return slideInHorizontally(
+            animationSpec = tween(PAGE_MS, easing = OmniMotion.emphasizedDecel),
+        ) { it }
     }
 
     fun exit(
@@ -79,28 +69,24 @@ object NavigationTransitions {
         val from = scope.initialState.destination.route
         val to = scope.targetState.destination.route
 
-        if (isPeek(to)) {
-            return fadeOut(tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)) +
-                scaleOut(
-                    targetScale = 0.985f,
-                    animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedAccel),
-                )
-        }
-
         if (isTopTab(from) && isTopTab(to)) {
-            val fromIdx = TAB_ORDER[routeKey(from)] ?: 0
-            val toIdx = TAB_ORDER[routeKey(to)] ?: 0
+            val fromIdx = TAB_ORDER[from] ?: 0
+            val toIdx = TAB_ORDER[to] ?: 0
             val dir = if (toIdx >= fromIdx) -1 else 1
-            return fadeOut(tween(OmniMotion.Duration.Micro, easing = OmniMotion.emphasizedAccel)) +
-                slideOutHorizontally(
-                    animationSpec = tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel),
-                ) { (it * OmniMotion.Distance.TabSlideFraction * dir).toInt() }
+            return fadeOut(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.standardEasing),
+            ) + slideOutHorizontally(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.standardEasing),
+            ) { (it * TAB_SLIDE_FRACTION * dir).toInt() }
         }
 
-        return fadeOut(tween(OmniMotion.Duration.Micro, easing = OmniMotion.emphasizedAccel)) +
-            slideOutHorizontally(
-                animationSpec = tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel),
-            ) { -(it * OmniMotion.Distance.NavSlideFraction * 0.5f).toInt() }
+        // Slight parallax nudge left underneath the incoming opaque screen
+        return slideOutHorizontally(
+            animationSpec = tween(PAGE_MS, easing = OmniMotion.emphasizedDecel),
+        ) { -(it * PARALLAX_FRACTION).toInt() } + fadeOut(
+            animationSpec = tween(PAGE_MS, easing = OmniMotion.standardEasing),
+            targetAlpha = 0.86f,
+        )
     }
 
     fun popEnter(
@@ -109,17 +95,26 @@ object NavigationTransitions {
     ): EnterTransition {
         if (reduceMotion) return fadeIn(tween(OmniMotion.Duration.Instant))
         val from = scope.initialState.destination.route
-        if (isPeek(from)) {
-            return fadeIn(tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedDecel)) +
-                scaleIn(
-                    initialScale = 0.985f,
-                    animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel),
-                )
+        val to = scope.targetState.destination.route
+
+        if (isTopTab(from) && isTopTab(to)) {
+            val fromIdx = TAB_ORDER[from] ?: 0
+            val toIdx = TAB_ORDER[to] ?: 0
+            val dir = if (toIdx >= fromIdx) 1 else -1
+            return fadeIn(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.standardEasing),
+            ) + slideInHorizontally(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.emphasizedDecel),
+            ) { (it * TAB_SLIDE_FRACTION * dir).toInt() }
         }
-        return fadeIn(tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedDecel)) +
-            slideInHorizontally(
-                animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel),
-            ) { -(it * OmniMotion.Distance.NavSlideFraction * 0.5f).toInt() }
+
+        // Returning screen glides smoothly back from parallax left — never blank/black
+        return slideInHorizontally(
+            animationSpec = tween(PAGE_MS, easing = OmniMotion.emphasizedDecel),
+        ) { -(it * PARALLAX_FRACTION).toInt() } + fadeIn(
+            animationSpec = tween(PAGE_MS, easing = OmniMotion.standardEasing),
+            initialAlpha = 0.86f,
+        )
     }
 
     fun popExit(
@@ -128,19 +123,22 @@ object NavigationTransitions {
     ): ExitTransition {
         if (reduceMotion) return fadeOut(tween(OmniMotion.Duration.Instant))
         val from = scope.initialState.destination.route
-        if (isPeek(from)) {
-            return fadeOut(tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)) +
-                scaleOut(
-                    targetScale = OmniMotion.Scale.PeekEnter,
-                    animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedAccel),
-                ) +
-                slideOutVertically(
-                    animationSpec = tween(OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedAccel),
-                ) { (it * OmniMotion.Distance.PeekRiseFraction).toInt() }
+        val to = scope.targetState.destination.route
+
+        if (isTopTab(from) && isTopTab(to)) {
+            val fromIdx = TAB_ORDER[from] ?: 0
+            val toIdx = TAB_ORDER[to] ?: 0
+            val dir = if (toIdx >= fromIdx) -1 else 1
+            return fadeOut(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.standardEasing),
+            ) + slideOutHorizontally(
+                animationSpec = tween(TAB_MS, easing = OmniMotion.standardEasing),
+            ) { (it * TAB_SLIDE_FRACTION * dir).toInt() }
         }
-        return fadeOut(tween(OmniMotion.Duration.Micro, easing = OmniMotion.emphasizedAccel)) +
-            slideOutHorizontally(
-                animationSpec = tween(OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel),
-            ) { (it * OmniMotion.Distance.NavSlideFraction).toInt() }
+
+        // 100% opaque full-width slide off to the right edge — zero ghosting, matches Android swipe-back
+        return slideOutHorizontally(
+            animationSpec = tween(PAGE_MS, easing = OmniMotion.emphasizedDecel),
+        ) { it }
     }
 }

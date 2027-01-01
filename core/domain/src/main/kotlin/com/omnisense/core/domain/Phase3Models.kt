@@ -89,10 +89,10 @@ object ApprovedModelCatalog {
 }
 
 enum class VisualSearchMode(val label: String, val explanation: String) {
-    SIMILAR("Similar", "Matches visual meaning using built-in SigLIP locally."),
-    EXACT("Exact copies", "Identical file size and full SHA-256 fingerprint."),
-    RESIZED("Resized", "Same visual layout and aspect ratio via perceptual hash (distance ≤ 4)."),
-    TEXT_INSIDE("Text inside", "Reads text in this image and searches matching local items."),
+    SIMILAR("Similar", "Finds photos that look like this one, privately on your phone."),
+    EXACT("Exact copies", "Finds identical copies of this file."),
+    RESIZED("Resized", "Finds smaller or re-saved versions of this picture."),
+    TEXT_INSIDE("Text inside", "Reads text in this image and finds matching items."),
 }
 
 data class VisualSearchResult(

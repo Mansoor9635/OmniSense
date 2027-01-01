@@ -41,8 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +72,7 @@ import com.omnisense.core.domain.DuplicateClass
 import com.omnisense.core.domain.DuplicateGroup
 import com.omnisense.core.domain.DuplicatesRepository
 import com.omnisense.core.domain.IndexedItem
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
 import com.omnisense.core.ui.OmniHairlineDivider
@@ -102,12 +100,13 @@ class DuplicatesViewModel @Inject constructor(
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
-    fun runScan() {
+    fun runScan(onFinished: ((Int) -> Unit)? = null) {
         if (_scanning.value) return
         viewModelScope.launch {
             _scanning.value = true
             runCatching { repo.scanTier2VisualAndExactHashes() }
             _scanning.value = false
+            onFinished?.invoke(groups.value.size)
         }
     }
 
@@ -130,8 +129,7 @@ fun DuplicatesScreen(
     val c = OmniTheme.colors
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val toast = LocalOmniToast.current
 
     val filtered = allGroups.filter { it.classification == activeClass }
     val selectedItems = filtered.flatMap { it.items }.filter { it.itemId in selectedIds }.distinctBy { it.itemId }
@@ -142,22 +140,30 @@ fun DuplicatesScreen(
             val ids = selectedItems.map { it.itemId }
             viewModel.markDeleted(ids)
             selectedIds.clear()
-            scope.launch { snackbar.showSnackbar("Moved ${ids.size} item(s) to trash.") }
+            toast?.show("Moved ${ids.size} ${if (ids.size == 1) "item" else "items"} to trash")
         } else {
-            scope.launch { snackbar.showSnackbar("No files were changed.") }
+            toast?.show("No files were changed")
+        }
+    }
+
+    val startScan: () -> Unit = {
+        viewModel.runScan { count ->
+            toast?.show(
+                if (count == 0) "No duplicates found"
+                else "Found $count duplicate ${if (count == 1) "group" else "groups"}"
+            )
         }
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             OmniTopBar(
                 title = "Duplicates & cleanup",
                 onBack = onBack,
                 trailingContent = {
-                    IconButton(onClick = viewModel::runScan, enabled = !scanning, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = startScan, enabled = !scanning, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Scan for duplicates", tint = if (scanning) c.textTertiary else c.accent)
                     }
                 },
@@ -202,13 +208,13 @@ fun DuplicatesScreen(
                                                 val pi = MediaStore.createTrashRequest(context.contentResolver, uris, true)
                                                 trashLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
                                             }.onFailure {
-                                                scope.launch { snackbar.showSnackbar("System trash dialog unavailable for these files.") }
+                                                toast?.show("System trash dialog unavailable for these files")
                                             }
                                         } else {
-                                            scope.launch { snackbar.showSnackbar("Only MediaStore items support bulk trash here.") }
+                                            toast?.show("Only gallery photos and videos can be trashed in bulk here")
                                         }
                                     } else {
-                                        scope.launch { snackbar.showSnackbar("Bulk trash confirmation requires Android 11+.") }
+                                        toast?.show("Bulk trash requires Android 11 or newer")
                                     }
                                 },
                             )
@@ -239,7 +245,7 @@ fun DuplicatesScreen(
                 Spacer(Modifier.height(14.dp))
 
                 AnimatedVisibility(visible = scanning) {
-                    OmniLoadingIndicator("Comparing file fingerprints and visual hashes…", modifier = Modifier.padding(bottom = 12.dp))
+                    OmniLoadingIndicator("Looking for duplicate and similar files…", modifier = Modifier.padding(bottom = 12.dp))
                 }
 
                 if (filtered.isEmpty()) {
@@ -247,10 +253,10 @@ fun DuplicatesScreen(
                         OmniEmptyState(
                             icon = Icons.Outlined.FileCopy,
                             title = "No ${activeClass.label.lowercase()} yet",
-                            message = "Run a scan to verify exact fingerprints and similar layouts across your accessible locations.",
+                            message = "Scan your library to spot exact copies, resized images, and look-alike photos.",
                             accentTint = c.typeArchive,
                             actionLabel = "Scan now",
-                            onAction = viewModel::runScan,
+                            onAction = startScan,
                             usePrimaryAction = true,
                         )
                     }
@@ -308,16 +314,21 @@ private fun DuplicateGroupCard(
                 }
             }
             Text(group.keepReason, style = MaterialTheme.typography.labelSmall, color = c.success)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                group.items.take(2).forEach { item ->
-                    CompareTile(
-                        item = item,
-                        isSuggestedKeep = item.itemId == group.suggestedKeepItemId,
-                        isSelected = item.itemId in selectedIds,
-                        onToggleSelect = { onToggleSelect(item.itemId) },
-                        onOpen = { onOpenItem(item.itemId) },
-                        modifier = Modifier.weight(1f),
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                group.items.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { item ->
+                            CompareTile(
+                                item = item,
+                                isSuggestedKeep = item.itemId == group.suggestedKeepItemId,
+                                isSelected = item.itemId in selectedIds,
+                                onToggleSelect = { onToggleSelect(item.itemId) },
+                                onOpen = { onOpenItem(item.itemId) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }

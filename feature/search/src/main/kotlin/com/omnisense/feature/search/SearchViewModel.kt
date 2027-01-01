@@ -222,10 +222,11 @@ class SearchViewModel @Inject constructor(
         _state.update { it.copy(selectedItemId = list[nextIdx].item.itemId) }
     }
 
-    fun togglePin(itemId: String) {
+    fun togglePin(itemId: String, onResult: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
-            savedRepository.togglePin(itemId)
+            val nowPinned = savedRepository.togglePin(itemId)
             executeSearch(immediate = true)
+            onResult?.invoke(nowPinned)
         }
     }
 
@@ -244,6 +245,10 @@ class SearchViewModel @Inject constructor(
 
     fun removeRecentSearch(query: String) {
         viewModelScope.launch { searchRepository.removeRecentSearch(query) }
+    }
+
+    fun restoreRecentSearch(query: String) {
+        viewModelScope.launch { searchRepository.recordRecentSearch(query) }
     }
 
     fun clearRecentSearches() {
@@ -361,6 +366,6 @@ class SearchViewModel @Inject constructor(
         val QUICK_SIZE_10MB = SearchFilter("u_size_10mb", FilterType.SIZE_BYTES, FilterOperator.GTE, listOf((10L * 1024L * 1024L).toString()), "Over 10 MB", FilterSource.SHEET)
         val QUICK_HAS_TEXT = SearchFilter("u_has_text", FilterType.HAS_TEXT, FilterOperator.EQ, listOf("true"), "Has text", FilterSource.SHEET)
         val QUICK_HAS_QR = SearchFilter("u_has_qr", FilterType.HAS_BARCODE, FilterOperator.EQ, listOf("true"), "Has QR / barcode", FilterSource.SHEET)
-        val QUICK_SENSITIVE = SearchFilter("u_sensitive", FilterType.HAS_SENSITIVE_FLAG, FilterOperator.EQ, listOf("true"), "Sensitive flag", FilterSource.SHEET)
+        val QUICK_SENSITIVE = SearchFilter("u_sensitive", FilterType.HAS_SENSITIVE_FLAG, FilterOperator.EQ, listOf("true"), "Private info", FilterSource.SHEET)
     }
 }

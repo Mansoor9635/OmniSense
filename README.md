@@ -6,32 +6,32 @@ Find photos by describing them, screenshots by OCR text, PDFs and notes by meani
 
 ---
 
-## Download (`v0.4.0`)
+## Download (`v0.4.1`)
 
 Install directly on Android 8.0+ (`API 26+`) devices (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`). All AI models (**SigLIP Base Patch16** + **BGE-small-en-v1.5** + **ML Kit**) come preloaded inside the APK with zero downloads and zero `INTERNET` permission:
 
 | Build | Size | Download |
 | --- | ---: | --- |
-| **OmniSense `v0.4.0` Universal APK** *(all Android devices)* | **449.51 MB** | [Download `app-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.4.0/app-release.apk) |
+| **OmniSense `v0.4.1` Universal APK** *(all Android devices)* | **449.51 MB** | [Download `app-release.apk`](https://github.com/Mansoor9635/OmniSense/releases/download/v0.4.1/app-release.apk) |
 
-> Browse release notes on the [v0.4.0 Releases page](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.4.0). SHA-256: `0954f9b71a2ae55bbb2e9b81fab2043bdc843c11f46b6a6f8dfeb3a9674ec6f6`
+> Browse release notes on the [v0.4.1 Releases page](https://github.com/Mansoor9635/OmniSense/releases/tag/v0.4.1). SHA-256: `f13bebf9f48092c28aa8c01354eeacc93f5f06ac9283591922c20fda29417900`
 
-### Release Signature Verification (`v0.4.0`)
-- **Version:** `0.4.0` (`versionCode = 4`)
+### Release Signature Verification (`v0.4.1`)
+- **Version:** `0.4.1` (`versionCode = 5`)
 - **Scheme:** APK Signature Scheme v2 (RSA-4096)
 - **Certificate SHA-256:** `54:A7:D3:AB:2F:51:32:16:9E:69:63:7D:31:AE:23:4C:E5:41:FD:35:B4:41:2D:84:B5:E7:03:E2:A4:E5:38:CA`
-- **Privacy Gates:** Zero `android.permission.INTERNET` verified via `aapt2 dump permissions` and Gradle manifest gates; `lintDebug`: **0 errors**; unit tests: **28 / 28 passed**.
+- **Privacy Gates:** Zero `android.permission.INTERNET` verified via `aapt2 dump permissions` and Gradle manifest gates; `lintDebug`: **0 errors** (9 warnings); unit tests: **28 / 28 passed**.
 
 ---
 
 ## Screenshots
 
 ### Physical Device (`vivo I2304`, Snapdragon 8 Gen 2, Android 16) — Optical Depth 2.0
-Captured directly from the signed release APK (zero personal photos or filenames included):
+Captured directly from the signed `v0.4.x` release APK (zero personal photos or filenames included):
 
-| Settings Hub | Appearance & Custom Accents | On-Device Intelligence |
+| Settings Hub | Appearance & Accents | On-Device Intelligence |
 | :---: | :---: | :---: |
-| ![Settings Hub](docs/screenshots/vivo_od2_settings.png) | ![Appearance](docs/screenshots/vivo_od2_appearance.png) | ![On-device intelligence](docs/screenshots/vivo_od2_intelligence.png) |
+| ![Settings Hub](docs/screenshots/vivo_ux_settings.png) | ![Appearance](docs/screenshots/vivo_ux_appearance.png) | ![On-device intelligence](docs/screenshots/vivo_ux_intelligence.png) |
 
 ### Optical Depth 2.0 UI (Emulator, Synthetic Data)
 
@@ -39,22 +39,30 @@ Captured directly from the signed release APK (zero personal photos or filenames
 | :---: | :---: | :---: | :---: |
 | ![Search Home Dark](docs/screenshots/v2_02_search_home_dark.png) | ![Search Home Light](docs/screenshots/v2_09_search_home_light.png) | ![Explore](docs/screenshots/v2_04_explore_dark.png) | ![Search Locations](docs/screenshots/v2_10_search_locations_fixed.png) |
 
-| OCR Search Hit | Image Peek + OCR Boxes | Duplicates & Cleanup | Sensitive-Data Audit |
+| OCR Search Hit | Image Peek + OCR Boxes | Duplicates & Cleanup | Private Info Check |
 | :---: | :---: | :---: | :---: |
-| ![OCR Search](docs/screenshots/search-ocr-dark.png) | ![Image Peek OCR](docs/screenshots/peek-ocr-dark.png) | ![Duplicates](docs/screenshots/duplicates-dark.png) | ![Privacy Audit](docs/screenshots/privacy-audit-dark.png) |
+| ![OCR Search](docs/screenshots/search-ocr-dark.png) | ![Image Peek OCR](docs/screenshots/peek-ocr-dark.png) | ![Duplicates](docs/screenshots/duplicates-dark.png) | ![Private Info Check](docs/screenshots/privacy-audit-dark.png) |
 
 ---
 
-## What's New in `v0.4.0`
+## What's New in `v0.4.1`
 
-- **Optical Depth 2.0 Product Redesign:** Complete visual and UX overhaul across every reachable screen — open borderless search results, editorial Search Home, calm Explore coverage overview, redesigned Saved workspace, grouped Settings hub (`Appearance`, `Search preferences`, `Search locations`, `On-device intelligence`, `Privacy & data`, `Accessibility`, `About`), cleaner Onboarding, Visual Search, Duplicates, Privacy Audit, and Universal Peek.
-- **Expanded Theme & Accent Personalization:** Layered dark (`#0D1015`) & light (`#F8F9FC`) palettes with WCAG AA verified contrast, **8 curated accent presets** (`Mint`, `Ocean`, `Lavender`, `Rose`, `Amber`, `Coral`, `Lime`, `Graphite`), a custom accent color picker, and optional Android dynamic wallpaper color.
-- **Optical Motion — Responsive Intelligence:** Centralized motion tokens, curves, springs (`OmniSpring`), draw-layer press scales (`omniPressScale`), restrained haptics (`OmniHaptics`), and direction-aware `NavigationTransitions` (tab order slide+fade, mirrored predictive-back transitions, Universal Peek rise+scale, swipe-to-dismiss, `animateItem()` list updates, and icon morphs) — fully honoring both in-app and Android `Reduce motion`.
-- **Room Schema v4 Embedding Persistence Fix (`MIGRATION_3_4`):** Changed `item_embeddings` from single-column `@PrimaryKey itemId` to composite `primaryKeys = ["itemId", "packId"]`, fixing an issue where `BGE-small` overwrote `SigLIP` vectors on OCR screenshots every launch. Both photo and document indexes now stay `Ready` across restarts with zero re-embedding.
+- **Fixed Back & Predictive-Back Transitions:**
+  - Wired `predictivePopEnterTransition` and `predictivePopExitTransition` explicitly on `NavHost` (previously `navigation-compose:2.10.2` fell back to `DefaultNavTransitions`, shrinking pages into a centered 70% box on Back).
+  - Fixed `NavigationTransitions.isTopTab()` to use exact route matching so `settings/{section}` sub-pages (`Appearance`, `Search preferences`, `Privacy & data`, `Accessibility`, `About`) slide out smoothly to the **right** at 100% opacity over a `22%` parallax underlying screen.
+  - Moved the bottom `NavigationBar` into a measured overlay (`onSizeChanged`) so detail pages stay full-height with zero vertical chop on Back.
+  - Added `BackHandler` in `SearchScreen` (Back clears search focus/query before exiting) and `OnboardingScreen` (Back steps back cleanly instead of closing the app).
+- **Unified Floating Toast Notifications (`OmniToastHost`):** Replaced 4 separate unstyled per-screen `SnackbarHostState`s with one app-wide Optical Depth 2.0 toast controller (`LocalOmniToast`) that survives navigation pops, replaces previous messages instead of queuing, and supports **`Undo`** (remove recent search, unpin, remove snippet, mark `"Not sensitive"`).
+- **Cleaner, Zero-Learning-Curve UI:**
+  - Removed the visible keyboard-shortcuts button on touch phones (physical keyboard shortcuts still work silently when attached).
+  - Removed the dead `"Pause heavy indexing on battery"` setting, the misaligned rainbow HSL slider in `Appearance`, `· X ms` timers in Search/Visual Search, and the idle status pill on Search Home.
+  - Consolidated `On-device intelligence` to a single **`Scan for new items`** action (`Rebuild search index` tucked inside `Advanced information`).
+  - Replaced remaining technical jargon (`IMG`/`Shot`, `SHA-256`, `perceptual hash`, `Low Laplacian sharpness score`, `OCR highlights`, `JWT-like`, `MediaStore`, `Retained copy`, library lists in `About`) with plain everyday language.
+- **Bug Fixes:** `Duplicates` now displays **all** copies in groups with 3+ files (removed `.take(2)`); `Redaction` now resets saved state on Undo/Redo; `Private info check` adds `Undo` via `restoreEntity`/`restoreFinding`.
 
-### Previous Highlights (`v0.3.0`)
+### Previous Highlights (`v0.4.0` / `v0.3.0`)
+- **Optical Depth 2.0 Redesign & Optical Motion**, 8 WCAG-verified accent presets + dynamic wallpaper color, and **Room schema v4** (`MIGRATION_3_4` composite PK `(itemId, packId)` preventing `BGE-small` from overwriting `SigLIP` vectors).
 - Built-in uncompressed ONNX models (**`google/siglip-base-patch16-224`**, `Apache-2.0`, `196.5 MB` + **`BAAI/bge-small-en-v1.5`**, `MIT`, `32.4 MB`) — zero separate downloads, zero `INTERNET` permission.
-- Image Creation (SD 1.5 / MediaPipe) removed; focused **4-tab navigation** (`Search`, `Explore`, `Saved`, `Settings`).
 
 ---
 
@@ -63,10 +71,10 @@ Captured directly from the signed release APK (zero personal photos or filenames
 - **Hybrid 3-Layer Local Search Engine:** Instant metadata/filename matching + SQLite FTS5 (`@Fts5` + BM25 via Room 3 + `sqlite-bundled`) + Layer 3 **SigLIP Base Patch16** & **BGE-small-en-v1.5** semantic retrieval fused via Reciprocal Rank Fusion (RRF).
 - **Natural-Language Query Parser:** Offline extraction of scopes, dates, sizes, and quoted phrases (e.g., `tax pdf last month over 1 mb`) with editable filter chips.
 - **On-Device OCR & QR/Barcodes:** Bundled ML Kit Text Recognition & Barcode Scanning extract text, word boxes, and QR payloads offline.
-- **Universal Peek Viewer:** Zoomable images with orientation-safe OCR boxes, PDFs with page navigation (PDFBox-Android), monospace code/text preview, bounded ZIP tree browser, and local audio/video playback (Media3 `ExoPlayer`).
-- **Duplicates & Cleanup:** Separated **Exact** (SHA-256), **Resized** (`dHash64` + aspect ratio), and **Similar** groups with `MediaStore.createTrashRequest`.
-- **Sensitive-Data Audit & Pixel-Baked Redaction:** Masks API keys, JWTs, passwords, emails, and Luhn-validated cards locally; optional **BiometricPrompt** lock; saves flattened copies to `Pictures/OmniSense Redacted`.
-- **Optical Depth 2.0 Design System:** Dark (`#0D1015`) & Light (`#F8F9FC`) themes, Inter variable font (`SIL OFL 1.1`), 8 WCAG-verified accents + custom picker + dynamic color, adaptive two-pane tablet layout, keyboard shortcuts (`Ctrl+K`, `Ctrl+F`, `Ctrl+/`), widget, QS tile, and `ACTION_SEND` share targets.
+- **Universal Peek Viewer:** Zoomable images with orientation-safe text boxes, PDFs with page navigation (PDFBox-Android), monospace code/text preview, bounded ZIP tree browser, and local audio/video playback (Media3 `ExoPlayer`).
+- **Duplicates & Cleanup:** Separated **Exact**, **Resized**, and **Similar** groups with `MediaStore.createTrashRequest`.
+- **Private Info Check & Pixel-Baked Redaction:** Masks access keys, login tokens, passwords, emails, and Luhn-validated card numbers locally; optional **BiometricPrompt** lock; saves flattened copies to `Pictures/OmniSense Redacted`.
+- **Optical Depth 2.0 Design System:** Dark (`#0D1015`) & Light (`#F8F9FC`) themes, Inter variable font (`SIL OFL 1.1`), 8 WCAG-verified accents + dynamic wallpaper color, adaptive two-pane tablet layout, widget, QS tile, and `ACTION_SEND` share targets.
 
 ---
 
@@ -80,7 +88,7 @@ Captured directly from the signed release APK (zero personal photos or filenames
 
 ## Hardware & Software Requirements
 
-| Requirement | OmniSense `v0.4.0` (Full Built-In AI) |
+| Requirement | OmniSense `v0.4.1` (Full Built-In AI) |
 | --- | --- |
 | **Android OS** | Android 8.0+ (`API 26+`) |
 | **CPU Architecture** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` |
@@ -92,16 +100,16 @@ Captured directly from the signed release APK (zero personal photos or filenames
 ## Measured Benchmarks
 
 ### Physical Device — `vivo I2304` (Snapdragon 8 Gen 2 / Adreno 740, Android 16 / API 36, `7.10 GB` RAM)
-Measured via `adb` on the Optical Depth 2.0 + Optical Motion release build (`versionCode = 3` immediately prior to the `0.4.0` version-label bump):
+Measured via `adb` on the `v0.4.1` codebase immediately prior to the `versionCode 5` metadata bump:
 
 | Metric | Measured Value | Notes |
 | --- | --- | --- |
-| Cold Start TTID (`am start -W`) | **`186 ms`** (`WaitTime: 189 ms`) | Beats `< 600 ms` flagship target |
-| Install Time (`adb install -r`) | **`21.8 s`** | `449.51 MB` universal APK, index preserved |
-| Frame Timing (`dumpsys gfxinfo`, 672 frames) | **`p50=6 ms`, `p90=9 ms`, `p95=10 ms`, `p99=27 ms`** | **`14` janky (`2.08%`)** across tab switches, Explore scroll & sub-screens (down from `3.15%` before Optical Motion) |
-| Memory (`dumpsys meminfo`) | **`106.8 MB` PSS** idle post-nav · **`319.2 MB` PSS** w/ both models active | Room v4 eliminates startup re-embedding |
-| Thermal Status (`thermalservice`) | **`0`** | Zero heating |
-| Persisted Indexing (Room v4) | **`78 / 78` photos + `31 / 31` docs/notes** | Both stayed `Ready` instantly across cold restart, **`0` crashes** |
+| Cold Start TTID (`am start -W`) | **`198–207 ms`** | Beats `< 600 ms` flagship target |
+| Install Time (`adb install -r`) | **`27.4 s`** | `449.51 MB` universal APK, index preserved |
+| Live QA Suite (`TEST_01`–`TEST_29`) | **`29 / 29` passed** | Back animation, edge-swipe back, toasts, jargon cleanup & persistence |
+| Frame Timing (`dumpsys gfxinfo`, 1,284 frames) | **`p50=5 ms`, `p90=9 ms`, `p95=11 ms`, `p99=25 ms`** | **`35` janky (`2.73%`)**, `Missed Vsync: 1` |
+| Memory (`dumpsys meminfo`) | **`107.3 MB` PSS** idle post-nav (`223.6 MB` RSS) | Room v4 eliminates startup re-embedding |
+| Persisted Indexing (Room v4) | **`88 / 88` photos + `37 / 37` docs/notes** | Both stayed `Ready` offline, **`0` crashes** |
 
 ### Pure-JVM Microbenchmarks (JDK `25.0.4.1`, Windows 11 `amd64`)
 

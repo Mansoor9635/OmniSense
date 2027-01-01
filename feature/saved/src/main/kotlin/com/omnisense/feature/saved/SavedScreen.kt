@@ -34,11 +34,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,6 +72,7 @@ import com.omnisense.core.domain.SavedRepository
 import com.omnisense.core.domain.SavedSnippet
 import com.omnisense.core.domain.ScoreBreakdown
 import com.omnisense.core.domain.SearchResult
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
 import com.omnisense.core.ui.OmniHairlineDivider
@@ -133,19 +129,14 @@ fun SavedScreen(
     val c = OmniTheme.colors
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val snackbarHost = remember { SnackbarHostState() }
+    val toast = LocalOmniToast.current
 
     val showPins = filterTab == 0 || filterTab == 1
     val showSnippets = filterTab == 0 || filterTab == 2
     val isEmpty = (!showPins || pinned.isEmpty()) && (!showSnippets || snippets.isEmpty())
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbarHost) },
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+    Surface(modifier = modifier.fillMaxSize(), color = c.background) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -267,13 +258,8 @@ fun SavedScreen(
                                             onClick = { onOpenItem(item.itemId) },
                                             onTogglePin = {
                                                 viewModel.unpin(item.itemId)
-                                                scope.launch {
-                                                    val r = snackbarHost.showSnackbar(
-                                                        "Unpinned ${item.title}",
-                                                        actionLabel = "Undo",
-                                                        duration = SnackbarDuration.Short,
-                                                    )
-                                                    if (r == SnackbarResult.ActionPerformed) viewModel.repin(item.itemId)
+                                                toast?.show("Unpinned ${item.title}", actionLabel = "Undo") {
+                                                    viewModel.repin(item.itemId)
                                                 }
                                             },
                                         )
@@ -331,7 +317,7 @@ fun SavedScreen(
                                                         cm.setPrimaryClip(ClipData.newPlainText(snip.sourceTitle, snip.excerpt))
                                                         OmniHaptics.selection(haptic)
                                                         copied = true
-                                                        scope.launch { snackbarHost.showSnackbar("Copied snippet") }
+                                                        toast?.show("Copied snippet")
                                                     },
                                                     modifier = Modifier.size(48.dp),
                                                 ) {
@@ -356,13 +342,8 @@ fun SavedScreen(
                                                     onClick = {
                                                         OmniHaptics.selection(haptic)
                                                         viewModel.removeSnippet(snip.savedId)
-                                                        scope.launch {
-                                                            val r = snackbarHost.showSnackbar(
-                                                                "Snippet removed",
-                                                                actionLabel = "Undo",
-                                                                duration = SnackbarDuration.Short,
-                                                            )
-                                                            if (r == SnackbarResult.ActionPerformed) viewModel.restoreSnippet(snip)
+                                                        toast?.show("Snippet removed", actionLabel = "Undo") {
+                                                            viewModel.restoreSnippet(snip)
                                                         }
                                                     },
                                                     modifier = Modifier.size(48.dp),
@@ -381,7 +362,7 @@ fun SavedScreen(
                                                 text = buildString {
                                                     append(snip.evidenceLabel)
                                                     append(" · ")
-                                                    append(if (snip.isSourceLive) "Live source" else "Retained copy")
+                                                    append(if (snip.isSourceLive) "Live source" else "Saved copy")
                                                     append(" · ")
                                                     append(OmniFormatters.formatRelativeDate(snip.savedEpochMs))
                                                 },

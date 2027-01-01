@@ -65,8 +65,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -114,6 +112,7 @@ import com.omnisense.core.domain.ItemKind
 import com.omnisense.core.domain.PeekPayload
 import com.omnisense.core.domain.SavedRepository
 import com.omnisense.core.domain.SearchRepository
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniEmptyState
 import com.omnisense.core.ui.OmniHairlineDivider
@@ -200,8 +199,8 @@ fun PeekScreen(
     val c = OmniTheme.colors
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val toast = LocalOmniToast.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
     val reduceMotion = OmniTheme.reduceMotion
     val dismissOffsetY = remember { Animatable(0f) }
     val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
@@ -209,7 +208,7 @@ fun PeekScreen(
     var justCopied by remember(itemId) { mutableStateOf(false) }
 
     fun showToast(msg: String) {
-        scope.launch { snackbarHostState.showSnackbar(msg) }
+        toast?.show(msg)
     }
 
     fun copyToClipboard(label: String, text: String) {
@@ -265,7 +264,6 @@ fun PeekScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (state is PeekUiState.Ready) {
                 val payload = (state as PeekUiState.Ready).payload
@@ -498,7 +496,7 @@ private fun ImagePeekContent(
             ) {
                 if (payload.ocrBlocks.isNotEmpty()) {
                     SearchScopeChip(
-                        label = if (showOcrOverlay) "OCR highlights on" else "Show OCR text",
+                        label = if (showOcrOverlay) "Text highlighted" else "Highlight text",
                         isSelected = showOcrOverlay,
                         onClick = { showOcrOverlay = !showOcrOverlay },
                     )
@@ -688,6 +686,7 @@ private fun PdfPeekContent(payload: PeekPayload, queryTerms: List<String>) {
                     onValueChange = { docQuery = it },
                     placeholder = { Text("Search inside PDF", color = c.textTertiary) },
                     singleLine = true,
+                    shape = OmniTheme.radii.search,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = c.accent,
                         unfocusedBorderColor = c.divider,
@@ -777,6 +776,7 @@ private fun ArchiveTreePeekContent(payload: PeekPayload, queryTerms: List<String
             onValueChange = { filterText = it },
             placeholder = { Text("Filter entries inside archive", color = c.textTertiary) },
             singleLine = true,
+            shape = OmniTheme.radii.search,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = c.accent,
                 unfocusedBorderColor = c.divider,
@@ -938,7 +938,7 @@ private fun GenericItemPeekContent(payload: PeekPayload) {
         OmniCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Details", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                Text("Path: ${payload.item.displayPath}", style = OmniMonoStyle, color = c.textSecondary)
+                Text("Location: ${payload.item.displayPath}", style = OmniMonoStyle, color = c.textSecondary)
                 Text("Size: ${OmniFormatters.formatBytes(payload.item.sizeBytes)}", style = OmniMonoStyle, color = c.textSecondary)
                 Text("Modified: ${OmniFormatters.formatRelativeDate(payload.item.modifiedEpochMs)}", style = MaterialTheme.typography.bodySmall, color = c.textTertiary)
             }

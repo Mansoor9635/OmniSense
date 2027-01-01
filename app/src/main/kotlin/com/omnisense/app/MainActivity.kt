@@ -45,13 +45,12 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,9 +62,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniEmptyState
+import com.omnisense.core.ui.OmniToastController
+import com.omnisense.core.ui.OmniToastHost
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -257,7 +260,7 @@ class MainActivity : FragmentActivity() {
             },
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Sensitive-data audit")
+            .setTitle("Unlock Private info check")
             .setSubtitle("Verify to review masked local findings")
             .setAllowedAuthenticators(authenticators)
             .build()
@@ -301,6 +304,7 @@ private fun OmniSenseRoot(
     val isTopLevel = TOP_TABS.any { it.route == currentRoute }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val toastController = remember(snackbarHostState, scope) { OmniToastController(snackbarHostState, scope) }
     val c = OmniTheme.colors
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val startDest = rememberSaveable { if (prefs.onboardingCompleted) "search" else "onboarding" }
@@ -355,7 +359,7 @@ private fun OmniSenseRoot(
                 onLaunchCommandConsumed()
                 onRequestBiometricGate(
                     { navController.navigate("privacy_audit") { launchSingleTop = true } },
-                    { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                    { msg -> toastController.show(msg) },
                 )
             }
             null -> Unit
@@ -386,122 +390,73 @@ private fun OmniSenseRoot(
     }
 
     val reduceMotion = OmniTheme.reduceMotion
+    val density = LocalDensity.current
+    var measuredBottomBarDp by remember { mutableStateOf(80.dp) }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isExpanded = maxWidth >= 840.dp
+    CompositionLocalProvider(LocalOmniToast provides toastController) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isExpanded = maxWidth >= 840.dp
+            val topTabBottomPad = if (!isExpanded && !imeOpen) measuredBottomBarDp else 0.dp
+            val showOverlayBottomBar = !isExpanded && isTopLevel && !imeOpen
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = c.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!isExpanded) {
-                    AnimatedVisibility(
-                        visible = isTopLevel && !imeOpen,
-                        enter = fadeIn(tween(if (reduceMotion) 0 else OmniMotion.Duration.Quick)) +
-                            slideInVertically(tween(if (reduceMotion) 0 else OmniMotion.Duration.Standard, easing = OmniMotion.emphasizedDecel)) { it / 2 },
-                        exit = fadeOut(tween(if (reduceMotion) 0 else OmniMotion.Duration.Micro)) +
-                            slideOutVertically(tween(if (reduceMotion) 0 else OmniMotion.Duration.Quick, easing = OmniMotion.emphasizedAccel)) { it / 2 },
+            Surface(modifier = Modifier.fillMaxSize(), color = c.background) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .imePadding(),
                     ) {
-                        Surface(color = c.primarySurface) {
-                            ColumnLikeDivider(c.divider) {
-                                NavigationBar(
-                                    containerColor = c.primarySurface,
-                                    tonalElevation = 0.dp,
-                                    modifier = Modifier.navigationBarsPadding(),
-                                ) {
-                                    TOP_TABS.forEach { tab ->
-                                        val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
-                                        val iconScale by animateFloatAsState(
-                                            targetValue = if (selected && !reduceMotion) 1.07f else 1f,
-                                            animationSpec = if (reduceMotion) tween(0) else OmniSpring.snap(),
-                                            label = "nav_icon_scale",
-                                        )
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { navigateTop(tab.route) },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
-                                                    contentDescription = tab.label,
-                                                    modifier = Modifier.graphicsLayer {
-                                                        scaleX = iconScale
-                                                        scaleY = iconScale
-                                                    },
-                                                )
-                                            },
-                                            label = { Text(tab.label) },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = if (c.isDark) c.accentHighlight else c.accent,
-                                                selectedTextColor = if (c.isDark) c.accentHighlight else c.accent,
-                                                indicatorColor = c.accentContainer,
-                                                unselectedIconColor = c.textTertiary,
-                                                unselectedTextColor = c.textTertiary,
-                                            ),
-                                        )
-                                    }
+                        if (isExpanded && isTopLevel) {
+                            NavigationRail(
+                                containerColor = c.primarySurface,
+                                modifier = Modifier.fillMaxHeight(),
+                            ) {
+                                TOP_TABS.forEach { tab ->
+                                    val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = if (selected && !reduceMotion) 1.07f else 1f,
+                                        animationSpec = if (reduceMotion) tween(0) else OmniSpring.snap(),
+                                        label = "rail_icon_scale",
+                                    )
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { navigateTop(tab.route) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
+                                                contentDescription = tab.label,
+                                                modifier = Modifier.graphicsLayer {
+                                                    scaleX = iconScale
+                                                    scaleY = iconScale
+                                                },
+                                            )
+                                        },
+                                        label = { Text(tab.label) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = if (c.isDark) c.accentHighlight else c.accent,
+                                            selectedTextColor = if (c.isDark) c.accentHighlight else c.accent,
+                                            indicatorColor = c.accentContainer,
+                                            unselectedIconColor = c.textTertiary,
+                                            unselectedTextColor = c.textTertiary,
+                                        ),
+                                    )
                                 }
                             }
+                            VerticalDivider(color = c.divider)
                         }
-                    }
-                }
-            },
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(innerPadding)
-                    .imePadding(),
-            ) {
-                if (isExpanded && isTopLevel) {
-                    NavigationRail(
-                        containerColor = c.primarySurface,
-                        modifier = Modifier.fillMaxHeight(),
-                    ) {
-                        TOP_TABS.forEach { tab ->
-                            val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
-                            val iconScale by animateFloatAsState(
-                                targetValue = if (selected && !reduceMotion) 1.07f else 1f,
-                                animationSpec = if (reduceMotion) tween(0) else OmniSpring.snap(),
-                                label = "rail_icon_scale",
-                            )
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTop(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
-                                        contentDescription = tab.label,
-                                        modifier = Modifier.graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        },
-                                    )
-                                },
-                                label = { Text(tab.label) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = if (c.isDark) c.accentHighlight else c.accent,
-                                    selectedTextColor = if (c.isDark) c.accentHighlight else c.accent,
-                                    indicatorColor = c.accentContainer,
-                                    unselectedIconColor = c.textTertiary,
-                                    unselectedTextColor = c.textTertiary,
-                                ),
-                            )
-                        }
-                    }
-                    VerticalDivider(color = c.divider)
-                }
 
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = startDest,
-                        enterTransition = { NavigationTransitions.enter(this, reduceMotion) },
-                        exitTransition = { NavigationTransitions.exit(this, reduceMotion) },
-                        popEnterTransition = { NavigationTransitions.popEnter(this, reduceMotion) },
-                        popExitTransition = { NavigationTransitions.popExit(this, reduceMotion) },
-                    ) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = startDest,
+                                enterTransition = { NavigationTransitions.enter(this, reduceMotion) },
+                                exitTransition = { NavigationTransitions.exit(this, reduceMotion) },
+                                popEnterTransition = { NavigationTransitions.popEnter(this, reduceMotion) },
+                                popExitTransition = { NavigationTransitions.popExit(this, reduceMotion) },
+                                predictivePopEnterTransition = { _ -> NavigationTransitions.popEnter(this, reduceMotion) },
+                                predictivePopExitTransition = { _ -> NavigationTransitions.popExit(this, reduceMotion) },
+                            ) {
                         composable("onboarding") {
                             OnboardingScreen(
                                 onFinished = {
@@ -513,6 +468,7 @@ private fun OmniSenseRoot(
                             )
                         }
                         composable("search") {
+                            Box(modifier = Modifier.fillMaxSize().padding(bottom = topTabBottomPad)) {
                             if (isExpanded) {
                                 Row(modifier = Modifier.fillMaxSize()) {
                                     SearchScreen(
@@ -567,15 +523,17 @@ private fun OmniSenseRoot(
                                     reselectSignal = searchReselectSignal,
                                 )
                             }
+                            }
                         }
                         composable("explore") {
+                            Box(modifier = Modifier.fillMaxSize().padding(bottom = topTabBottomPad)) {
                             ExploreScreen(
                                 onOpenCollection = { colId ->
                                     when (colId) {
                                         "col_duplicates" -> navController.navigate("duplicates")
                                         "col_sensitive" -> onRequestBiometricGate(
                                             { navController.navigate("privacy_audit") },
-                                            { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                            { msg -> toastController.show(msg) },
                                         )
                                         "col_screenshots_text" -> {
                                             searchViewModel.applySmartFilter(
@@ -617,14 +575,18 @@ private fun OmniSenseRoot(
                                     }
                                 },
                             )
+                            }
                         }
                         composable("duplicates") {
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             DuplicatesScreen(
                                 onBack = { navController.popBackStack() },
                                 onOpenItem = { id -> openPeek(id, "", isExpanded = false) },
                             )
+                            }
                         }
                         composable("privacy_audit") {
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             PrivacyAuditScreen(
                                 onBack = { navController.popBackStack() },
                                 onOpenItem = { id -> openPeek(id, "", isExpanded = false) },
@@ -633,45 +595,59 @@ private fun OmniSenseRoot(
                                     navController.navigate("redact/$encId")
                                 },
                             )
+                            }
                         }
                         composable("redact/{itemId}") { entry ->
                             val rawId = entry.arguments?.getString("itemId").orEmpty()
                             val id = runCatching { URLDecoder.decode(rawId, "UTF-8") }.getOrDefault(rawId)
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             RedactionScreen(
                                 itemId = id,
                                 onBack = { navController.popBackStack() },
                             )
+                            }
                         }
                         composable("saved") {
+                            Box(modifier = Modifier.fillMaxSize().padding(bottom = topTabBottomPad)) {
                             SavedScreen(
                                 onOpenItem = { id -> openPeek(id, "", isExpanded = false) },
                                 onExploreClick = { navigateTop("explore") },
                             )
+                            }
                         }
                         composable("settings") {
+                            Box(modifier = Modifier.fillMaxSize().padding(bottom = topTabBottomPad)) {
                             SettingsScreen(
                                 onOpenIndexHub = { navController.navigate("index_hub") },
                                 onOpenSection = { sec -> navController.navigate("settings/$sec") },
                                 onOpenIntelligence = { navController.navigate("model_packs") },
                             )
+                            }
                         }
                         composable("settings/{section}") { entry ->
                             val section = entry.arguments?.getString("section").orEmpty()
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             SettingsDetailScreen(
                                 section = section,
                                 onBack = { navController.popBackStack() },
                             )
+                            }
                         }
                         composable("index_hub") {
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             IndexHubScreen(
                                 onBack = { navController.popBackStack() },
                                 onOpenModelPacks = { navController.navigate("model_packs") },
                             )
+                            }
                         }
                         composable("model_packs") {
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             ModelPacksScreen(onBack = { navController.popBackStack() })
+                            }
                         }
                         composable("visual_search") {
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             VisualSearchScreen(
                                 initialUri = sharedVisualUri,
                                 onBack = {
@@ -681,12 +657,14 @@ private fun OmniSenseRoot(
                                 onOpenItem = { id -> openPeek(id, "", isExpanded = false) },
                                 onManageModels = { navController.navigate("model_packs") },
                             )
+                            }
                         }
                         composable("peek/{itemId}?q={q}") { entry ->
                             val rawId = entry.arguments?.getString("itemId").orEmpty()
                             val rawQ = entry.arguments?.getString("q").orEmpty()
                             val id = runCatching { URLDecoder.decode(rawId, "UTF-8") }.getOrDefault(rawId)
                             val q = runCatching { URLDecoder.decode(rawQ, "UTF-8") }.getOrDefault(rawQ)
+                            Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
                             PeekScreen(
                                 itemId = id,
                                 rawQuery = q,
@@ -696,8 +674,79 @@ private fun OmniSenseRoot(
                                     navController.navigate("redact/$encId")
                                 },
                             )
+                            }
                         }
                     }
+                        }
+                    }
+
+                    // Overlay bottom navigation bar so NavHost never jumps or clips leaving pages on Back
+                    if (!isExpanded) {
+                        AnimatedVisibility(
+                            visible = showOverlayBottomBar,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            enter = fadeIn(tween(if (reduceMotion) 0 else 180)) +
+                                slideInVertically(tween(if (reduceMotion) 0 else 220, easing = OmniMotion.emphasizedDecel)) { it },
+                            exit = fadeOut(tween(if (reduceMotion) 0 else 160)) +
+                                slideOutVertically(tween(if (reduceMotion) 0 else 220, easing = OmniMotion.emphasizedAccel)) { it },
+                        ) {
+                            Surface(
+                                color = c.primarySurface,
+                                modifier = Modifier.onSizeChanged { sz ->
+                                    val hDp = with(density) { sz.height.toDp() }
+                                    if (hDp > 0.dp) measuredBottomBarDp = hDp
+                                },
+                            ) {
+                                ColumnLikeDivider(c.divider) {
+                                    NavigationBar(
+                                        containerColor = c.primarySurface,
+                                        tonalElevation = 0.dp,
+                                        modifier = Modifier.navigationBarsPadding(),
+                                    ) {
+                                        TOP_TABS.forEach { tab ->
+                                            val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+                                            val iconScale by animateFloatAsState(
+                                                targetValue = if (selected && !reduceMotion) 1.07f else 1f,
+                                                animationSpec = if (reduceMotion) tween(0) else OmniSpring.snap(),
+                                                label = "nav_icon_scale",
+                                            )
+                                            NavigationBarItem(
+                                                selected = selected,
+                                                onClick = { navigateTop(tab.route) },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.filledIcon else tab.outlinedIcon,
+                                                        contentDescription = tab.label,
+                                                        modifier = Modifier.graphicsLayer {
+                                                            scaleX = iconScale
+                                                            scaleY = iconScale
+                                                        },
+                                                    )
+                                                },
+                                                label = { Text(tab.label) },
+                                                colors = NavigationBarItemDefaults.colors(
+                                                    selectedIconColor = if (c.isDark) c.accentHighlight else c.accent,
+                                                    selectedTextColor = if (c.isDark) c.accentHighlight else c.accent,
+                                                    indicatorColor = c.accentContainer,
+                                                    unselectedIconColor = c.textTertiary,
+                                                    unselectedTextColor = c.textTertiary,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Single floating Optical Depth 2.0 toast host above the nav bar
+                    OmniToastHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (showOverlayBottomBar) measuredBottomBarDp else 0.dp)
+                            .then(if (showOverlayBottomBar) Modifier else Modifier.navigationBarsPadding()),
+                    )
                 }
             }
         }

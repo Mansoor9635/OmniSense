@@ -45,6 +45,10 @@ class PrivacyAuditRepositoryImpl @Inject constructor(
         dao.dismissEntity(entityId)
     }
 
+    override suspend fun restoreFinding(entityId: String) {
+        dao.restoreEntity(entityId)
+    }
+
     /**
      * Reads live indexed chunk line strictly on explicit Reveal tap.
      * Raw values are never persisted in entity_hits.

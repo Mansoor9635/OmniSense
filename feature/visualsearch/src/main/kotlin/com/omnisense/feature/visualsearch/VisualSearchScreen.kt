@@ -170,7 +170,7 @@ fun VisualSearchScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             OmniTopBar(
                 title = "Visual search",
-                subtitle = if (state.referenceUri != null && state.elapsedMs > 0L) "${state.results.size} matches · ${state.elapsedMs} ms" else null,
+                subtitle = if (state.referenceUri != null && state.elapsedMs > 0L) "${state.results.size} ${if (state.results.size == 1) "match" else "matches"}" else null,
                 onBack = onBack,
                 trailingContent = {
                     if (state.referenceUri != null) {
@@ -257,16 +257,12 @@ fun VisualSearchScreen(
                         if (state.modelNotice != null) {
                             item {
                                 OmniCard(modifier = Modifier.fillMaxWidth(), containerColor = c.elevatedSurface) {
-                                    Row(
+                                    Text(
+                                        state.modelNotice!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textSecondary,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(state.modelNotice!!, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f))
-                                        if (state.mode == VisualSearchMode.SIMILAR) {
-                                            TextButton(onClick = onManageModels) { Text("Status", color = c.accent) }
-                                        }
-                                    }
+                                    )
                                 }
                             }
                         }

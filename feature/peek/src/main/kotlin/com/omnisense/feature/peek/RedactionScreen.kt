@@ -36,8 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +73,7 @@ import com.omnisense.core.media.DocumentTextExtractor
 import com.omnisense.core.media.Phase2MediaTools
 import com.omnisense.core.media.RedactionBox
 import com.omnisense.core.parser.EntityDetector
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniHairlineDivider
 import com.omnisense.core.ui.OmniLoadingIndicator
@@ -165,8 +164,8 @@ fun RedactionScreen(
     val c = OmniTheme.colors
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val toast = LocalOmniToast.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
 
     val boxes = remember { mutableStateListOf<RedactionBox>() }
     val redoStack = remember { mutableStateListOf<RedactionBox>() }
@@ -195,7 +194,6 @@ fun RedactionScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             OmniTopBar(
                 title = "Redact copy",
@@ -209,6 +207,7 @@ fun RedactionScreen(
                                 OmniHaptics.selection(haptic)
                                 val last = boxes.removeAt(boxes.lastIndex)
                                 redoStack.add(last)
+                                savedUri = null
                             },
                             modifier = Modifier.size(48.dp),
                         ) {
@@ -220,6 +219,7 @@ fun RedactionScreen(
                                 OmniHaptics.selection(haptic)
                                 val next = redoStack.removeAt(redoStack.lastIndex)
                                 boxes.add(next)
+                                savedUri = null
                             },
                             modifier = Modifier.size(48.dp),
                         ) {
@@ -301,9 +301,10 @@ fun RedactionScreen(
                                             if (uri != null) {
                                                 savedUri = uri
                                                 OmniHaptics.confirm(haptic)
+                                                toast?.show("Saved redacted copy to Pictures")
                                                 viewModel.refreshAfterExport()
                                             } else {
-                                                snackbar.showSnackbar("Couldn’t save redacted copy.")
+                                                toast?.show("Couldn’t save redacted copy")
                                             }
                                         }
                                     },

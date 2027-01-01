@@ -63,7 +63,6 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun VideoPeekContent(payload: PeekPayload) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val c = OmniTheme.colors
     val uriStr = payload.item.localUri ?: return
 

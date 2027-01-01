@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -67,6 +68,7 @@ import com.omnisense.core.domain.IndexRepository
 import com.omnisense.core.domain.SettingsRepository
 import com.omnisense.core.permissions.MediaPermissionSnapshot
 import com.omnisense.core.permissions.PermissionChecker
+import com.omnisense.core.ui.LocalOmniToast
 import com.omnisense.core.ui.OmniCard
 import com.omnisense.core.ui.OmniCategoryBadge
 import com.omnisense.core.ui.OmniGroupedSurface
@@ -149,7 +151,13 @@ fun OnboardingScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val toast = LocalOmniToast.current
     val c = OmniTheme.colors
+
+    // Back moves to the previous onboarding step instead of closing the app
+    BackHandler(enabled = state.step > 0) {
+        viewModel.prevStep()
+    }
 
     val photosLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         OmniHaptics.confirm(haptic)
@@ -167,6 +175,7 @@ fun OnboardingScreen(
         if (uri != null) {
             OmniHaptics.confirm(haptic)
             viewModel.onFolderSelected(context, uri)
+            toast?.show("Folder added")
         }
     }
 

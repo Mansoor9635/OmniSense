@@ -139,6 +139,9 @@ interface OmniSenseDao {
     @Query("UPDATE entity_hits SET isDismissedFalsePositive = 1 WHERE entityId = :entityId")
     suspend fun dismissEntity(entityId: String)
 
+    @Query("UPDATE entity_hits SET isDismissedFalsePositive = 0 WHERE entityId = :entityId")
+    suspend fun restoreEntity(entityId: String)
+
     // Phase 3: INT8 Embeddings & Installed Model Packs
     @Query("SELECT * FROM item_embeddings WHERE packId = :packId")
     suspend fun getEmbeddingsForPack(packId: String): List<ItemEmbeddingEntity>
